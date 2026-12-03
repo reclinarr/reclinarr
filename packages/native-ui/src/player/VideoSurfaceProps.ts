@@ -17,6 +17,22 @@ export type VideoTransport = {
   isAirPlayActive?: () => boolean;
   /** Subscribe to AirPlay availability / active-route changes (web only). */
   onAirPlayChange?: (listener: () => void) => () => void;
+  /**
+   * Chromecast (Cast Web Sender on Chrome/Edge). Opens the device picker and
+   * loads the current VOD URL on the receiver when available.
+   */
+  showCastPicker?: () => void | Promise<void>;
+  isCastAvailable?: () => boolean;
+  isCastActive?: () => boolean;
+  /** Subscribe to Cast availability / session changes (web only). */
+  onCastChange?: (listener: () => void) => () => void;
+  /** Optional: patch cast metadata (title/position) without clearing the stream URL. */
+  setCastMedia?: (info: {
+    contentUrl?: string;
+    contentType?: string;
+    title?: string;
+    startSeconds?: number;
+  }) => void;
 };
 
 /** Props every platform video surface must accept (native Video / web MSE). */
