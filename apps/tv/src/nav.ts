@@ -32,6 +32,7 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   Search: undefined;
   Downloads: undefined;
+  MyList: undefined;
   Requests: undefined;
   Settings: undefined;
   Details: DetailsParams;

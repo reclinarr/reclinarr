@@ -1,10 +1,18 @@
 import { useRef, useState, type Ref } from "react";
-import { FlatList, Text, View, type LayoutChangeEvent, type ListViewToken, type ViewInstance } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type ListViewToken,
+  type ViewInstance,
+} from "react-native";
 import type { Media } from "@reclinarr/shared";
 import { canPlayMedia } from "@reclinarr/client";
 import { HScroll } from "./HScroll.js";
 import { PosterCard } from "./PosterCard.js";
-import { usePreferredFocusOnce } from "./focus.js";
+import { isTvFocused, usePreferredFocusOnce } from "./focus.js";
 import type { NativeLayout } from "./layout.js";
 import { colors } from "./theme.js";
 import type { Appearance } from "./screens/types.js";
@@ -27,6 +35,7 @@ export function MediaRail({
   onOpen,
   onPlay,
   onFocusCard,
+  onSeeAll,
   preferFirst = false,
   preferIndex,
   onLayout,
@@ -44,6 +53,8 @@ export function MediaRail({
   onOpen: (media: Media, index: number) => void;
   onPlay?: (media: Media, index: number) => void;
   onFocusCard?: () => void;
+  /** Optional “See all” action next to the rail title (e.g. My List page). */
+  onSeeAll?: () => void;
   preferFirst?: boolean;
   /** TV: card that should take D-pad focus on mount (rail starts scrolled to it). */
   preferIndex?: number;
@@ -109,16 +120,54 @@ export function MediaRail({
         overflow: "visible",
       }}
     >
-      <Text
+      <View
         style={{
-          color: browse ? "#fff" : colors.text,
-          fontSize: browse ? 18 : layout.railTitleSize,
-          fontWeight: browse ? "500" : "700",
+          flexDirection: "row",
+          alignItems: "baseline",
+          justifyContent: "space-between",
+          gap: 12,
           marginBottom: browse ? 4 : 8,
+          paddingRight: layout.pageX,
         }}
       >
-        {title}
-      </Text>
+        <Text
+          style={{
+            color: browse ? "#fff" : colors.text,
+            fontSize: browse ? 18 : layout.railTitleSize,
+            fontWeight: browse ? "500" : "700",
+            flexShrink: 1,
+          }}
+        >
+          {title}
+        </Text>
+        {onSeeAll ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`See all ${title}`}
+            onPress={onSeeAll}
+            style={(state) => [
+              {
+                paddingVertical: 4,
+                paddingHorizontal: 2,
+                borderWidth: 2,
+                borderColor: "transparent",
+                borderRadius: 6,
+              },
+              showFocusRing && isTvFocused(state) && { borderColor: colors.focus },
+            ]}
+          >
+            <Text
+              style={{
+                color: colors.muted,
+                fontSize: browse ? 14 : Math.max(13, layout.railTitleSize - 3),
+                fontWeight: "600",
+              }}
+            >
+              See all
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       {hoverRails ? (
         <View
           {...({ dataSet: { seRailTrack: "1" } } as object)}

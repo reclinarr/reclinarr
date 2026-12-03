@@ -164,6 +164,14 @@ export function HomeScreen({
               rememberRailFocus("home", { rowId: row.id, index });
               playMedia.mutate(media);
             }}
+            onSeeAll={
+              row.id === "mylist" && nav.openMyList
+                ? () => {
+                    rememberRailFocus("home", null);
+                    nav.openMyList?.();
+                  }
+                : undefined
+            }
             onFocusCard={tv ? () => onRailCardFocus(row.id) : undefined}
             preferFirst={tv && rowIndex === 0 && !featured && !restore}
             preferIndex={restore?.rowId === row.id ? restore.index : undefined}

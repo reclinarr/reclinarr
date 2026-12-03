@@ -5,6 +5,7 @@ import {
   HomeScreen as SharedHome,
   LiveScreen as SharedLive,
   LoginScreen as SharedLogin,
+  MyListScreen as SharedMyList,
   RequestsScreen as SharedRequests,
   SearchScreen as SharedSearch,
   PlayerScreen as SharedPlayer,
@@ -112,6 +113,16 @@ export function DownloadsScreen({ username }: { username: string }) {
   return (
     <WebChrome username={username}>
       <SharedDownloads nav={nav} header={<PageHeading title="Cache" />} />
+    </WebChrome>
+  );
+}
+
+export function MyListScreen({ username }: { username: string }) {
+  const layout = useWebLayout();
+  const nav = useScreenNav();
+  return (
+    <WebChrome username={username}>
+      <SharedMyList layout={layout} nav={nav} focusMode="touch" appearance="web" />
     </WebChrome>
   );
 }

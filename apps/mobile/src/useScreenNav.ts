@@ -7,6 +7,7 @@ export function useScreenNav(): ScreenNav {
   return {
     openDetails: (params) => navigation.navigate("Details", params),
     openPlayer: (params) => navigation.navigate("Player", params),
+    openMyList: () => navigation.navigate("MyList"),
     goBack: () => navigation.goBack(),
     openServer: (opts) => navigation.navigate("Server", opts),
     resetToLogin: () => navigation.reset({ index: 0, routes: [{ name: "Login" }] }),

@@ -15,6 +15,7 @@ const LINKS: Array<{ name: keyof RootStackParamList; label: string }> = [
   { name: "Home", label: "Home" },
   { name: "Movies", label: "Movies" },
   { name: "Series", label: "Series" },
+  { name: "MyList", label: "My List" },
   { name: "Live", label: "Live TV" },
 ];
 
@@ -275,6 +276,16 @@ export function WebChrome({
             {menuOpen ? (
               <View style={styles.menu}>
                 {username ? <Text style={styles.menuName}>{username}</Text> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.menuItem}
+                  onPress={() => {
+                    setMenuOpen(false);
+                    navigation.navigate("MyList");
+                  }}
+                >
+                  <Text style={styles.menuText}>My List</Text>
+                </Pressable>
                 {demo ? null : (
                   <Pressable
                     accessibilityRole="button"
