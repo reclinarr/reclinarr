@@ -31,6 +31,7 @@ import {
   mediaSimilar,
   myListHas,
   primaryAction,
+  requestDownloadPercent,
   requestMedia,
   resolvePlaybackForPlay,
   seriesEpisodes,
@@ -284,6 +285,12 @@ function cacheProgressPercent(
   return null;
 }
 
+function seerrOrCacheProgressPercent(
+  availability: EpisodeListItem["availability"] | Media["availability"],
+): number | null {
+  return requestDownloadPercent({ availability }) ?? cacheProgressPercent(availability);
+}
+
 function episodeDownloadKind(
   availability: EpisodeListItem["availability"] | Media["availability"],
   preferredAction: EpisodeListItem["preferredAction"] | Media["preferredAction"],
@@ -309,9 +316,14 @@ function episodeDownloadKind(
   if (cache && "acquisitionId" in cache && cache.acquisitionId && !cache.complete) {
     return "downloading";
   }
+  if (seerr?.provider === "seerr" && seerr.downloadProgress) {
+    return "downloading";
+  }
   if (
     seerr?.mediaStatus === "PENDING" ||
     seerr?.mediaStatus === "PROCESSING" ||
+    seerr?.mediaStatus === "AVAILABLE" ||
+    seerr?.mediaStatus === "PARTIALLY_AVAILABLE" ||
     seerr?.requestStatus === "PENDING" ||
     seerr?.requestStatus === "APPROVED"
   ) {
@@ -399,8 +411,8 @@ function EpisodeDownloadButton({
         ? "Requested"
         : downloading
           ? progressPercent != null
-            ? `Caching ${progressPercent}%`
-            : "Caching"
+            ? `Downloading ${progressPercent}%`
+            : "Downloading"
           : kind === "acquire"
             ? "Cache"
             : "Request";
@@ -1182,7 +1194,7 @@ export function DetailsScreen({
         movieAcq && movieDl === "downloading"
           ? acquisitionProgressPercent(movieAcq)
           : movieDl === "downloading"
-            ? cacheProgressPercent(media.availability)
+            ? seerrOrCacheProgressPercent(media.availability)
             : null;
       return (
         <View style={styles.seasons}>
@@ -1323,7 +1335,7 @@ export function DetailsScreen({
             epAcq && dlKind === "downloading"
               ? acquisitionProgressPercent(epAcq)
               : dlKind === "downloading"
-                ? cacheProgressPercent(ep.availability)
+                ? seerrOrCacheProgressPercent(ep.availability)
                 : null;
           const isPreferredRow =
             episodeFocusPending &&

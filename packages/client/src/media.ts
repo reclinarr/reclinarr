@@ -53,13 +53,20 @@ function resumePositionSeconds(media: Media): number | undefined {
   return undefined;
 }
 
+/** Percent from Seerr queue byte totals. */
+export function downloadPercentFromBytes(
+  progress: { totalBytes: number; bytesLeft: number } | null | undefined,
+): number | null {
+  if (!progress || progress.totalBytes <= 0) return null;
+  const done = progress.totalBytes - progress.bytesLeft;
+  return Math.max(0, Math.min(99, Math.floor((done / progress.totalBytes) * 100)));
+}
+
 /** Percent of the Seerr (Radarr/Sonarr) download that has landed, or null when nothing is queued. */
 export function requestDownloadPercent(media: Pick<Media, "availability">): number | null {
   const seerr = media.availability.find((a) => a.provider === "seerr");
   const progress = seerr?.provider === "seerr" ? seerr.downloadProgress : undefined;
-  if (!progress || progress.totalBytes <= 0) return null;
-  const done = progress.totalBytes - progress.bytesLeft;
-  return Math.max(0, Math.min(99, Math.floor((done / progress.totalBytes) * 100)));
+  return downloadPercentFromBytes(progress);
 }
 
 export type PrimaryActionKind = "play" | "request" | "requested" | "downloading" | "none";
@@ -114,6 +121,16 @@ export function primaryAction(media: Media): PrimaryAction {
     if (seerr.mediaStatus === "PROCESSING" || seerr.requestStatus === "APPROVED") {
       return { kind: "requested", label: "Queued", progress: null, hint: "Requested · Looking for a release" };
     }
+    // Seerr already marked the title available, but Jellyfin hasn't indexed it yet —
+    // keep this as an in-flight request so details/home keep polling until Play appears.
+    if (seerr.mediaStatus === "AVAILABLE" || seerr.mediaStatus === "PARTIALLY_AVAILABLE") {
+      return {
+        kind: "requested",
+        label: "Almost ready",
+        progress: null,
+        hint: "Downloaded · Waiting for library",
+      };
+    }
   }
   return { kind: "none", label: actionLabel(media), progress: null, hint: "" };
 }
@@ -147,7 +164,7 @@ export function actionLabel(media: Media): string {
         return "Processing";
       }
       if (seerr?.mediaStatus === "AVAILABLE" || seerr?.mediaStatus === "PARTIALLY_AVAILABLE") {
-        return "In library";
+        return "Almost ready";
       }
       return "Unavailable";
     }
@@ -167,9 +184,34 @@ export function cardBadge(media: Media): string | undefined {
   if (seerr?.mediaStatus === "PROCESSING" || seerr?.requestStatus === "APPROVED") {
     return "Processing";
   }
+  if (seerr?.mediaStatus === "AVAILABLE" || seerr?.mediaStatus === "PARTIALLY_AVAILABLE") {
+    return "Almost ready";
+  }
   const onIptv = media.availability.some((a) => a.provider === "dispatcharr" && a.available);
   if (media.preferredAction === "REQUEST" && !onIptv) {
     return "Request";
   }
   return undefined;
 }
+
+/** Friendly request-list / rail label from Seerr request + media status (+ optional %). */
+export function requestProgressLabel(opts: {
+  status: string;
+  mediaStatus?: string;
+  downloadPercent?: number | null;
+  playable?: boolean;
+}): string {
+  if (opts.playable) return "Ready to play";
+  if (opts.downloadPercent != null) return `Downloading ${opts.downloadPercent}%`;
+  const status = opts.status.toUpperCase();
+  const media = (opts.mediaStatus ?? "").toUpperCase();
+  if (status === "DECLINED") return "Declined";
+  if (status === "FAILED") return "Failed";
+  if (media === "AVAILABLE" || media === "PARTIALLY_AVAILABLE" || status === "COMPLETED") {
+    return "Almost ready";
+  }
+  if (media === "PROCESSING" || status === "APPROVED") return "Queued";
+  if (media === "PENDING" || status === "PENDING") return "Requested";
+  return opts.mediaStatus || opts.status;
+}
+

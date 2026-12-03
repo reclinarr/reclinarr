@@ -26,13 +26,55 @@ const popularMovie: Media = {
   preferredAction: "REQUEST",
 };
 
+type MockRequestState = {
+  requestedAt: number;
+  /** Simulated download percent once processing starts. */
+  percent: number;
+};
+
 function withAction(media: Media): Media {
   return { ...media, preferredAction: resolvePreferredAction(media.availability) };
 }
 
+type SeerrAvail = Extract<Media["availability"][number], { provider: "seerr" }>;
+
+/** Advance mock request lifecycle from Pending → Downloading n% → Almost ready. */
+function mockSeerrAvailability(state: MockRequestState | undefined): SeerrAvail {
+  if (!state) {
+    return { provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" };
+  }
+  const elapsed = Date.now() - state.requestedAt;
+  if (elapsed < 2_000) {
+    return {
+      provider: "seerr",
+      requestable: false,
+      mediaStatus: "PENDING",
+      requestStatus: "PENDING",
+    };
+  }
+  if (elapsed < 12_000) {
+    const percent = Math.min(95, Math.max(5, state.percent + Math.floor(elapsed / 200)));
+    const totalBytes = 1_000_000;
+    const bytesLeft = Math.round(totalBytes * (1 - percent / 100));
+    return {
+      provider: "seerr",
+      requestable: false,
+      mediaStatus: "PROCESSING",
+      requestStatus: "APPROVED",
+      downloadProgress: { totalBytes, bytesLeft },
+    };
+  }
+  return {
+    provider: "seerr",
+    requestable: false,
+    mediaStatus: "AVAILABLE",
+    requestStatus: "COMPLETED",
+  };
+}
+
 export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   readonly id = "seerr";
-  private requested = new Set<string>();
+  private requested = new Map<string, MockRequestState>();
 
   capabilities() {
     return SEERR_CAPABILITIES;
@@ -90,6 +132,9 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
     const found = all.find(
       (m) => m.identity.tmdbId === tmdbId && m.identity.mediaType === mediaType,
     );
+    const key = `${mediaType}:${tmdbId}`;
+    const state = this.requested.get(key);
+    const seerr = mockSeerrAvailability(state);
     if (!found) {
       return withAction({
         identity: { tmdbId, mediaType },
@@ -97,32 +142,14 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
           title: mediaType === "movie" ? `Movie ${tmdbId}` : `Series ${tmdbId}`,
           overview: "Mock Seerr details",
         },
-        availability: [
-          {
-            provider: "seerr",
-            requestable: !this.requested.has(`${mediaType}:${tmdbId}`),
-            mediaStatus: this.requested.has(`${mediaType}:${tmdbId}`) ? "PENDING" : "UNKNOWN",
-            requestStatus: this.requested.has(`${mediaType}:${tmdbId}`) ? "PENDING" : undefined,
-          },
-        ],
+        availability: [seerr],
         preferredAction: "NONE",
       });
     }
-    const key = `${mediaType}:${tmdbId}`;
-    if (this.requested.has(key)) {
-      return withAction({
-        ...found,
-        availability: [
-          {
-            provider: "seerr",
-            requestable: false,
-            mediaStatus: "PENDING",
-            requestStatus: "PENDING",
-          },
-        ],
-      });
-    }
-    return found;
+    return withAction({
+      ...found,
+      availability: [seerr],
+    });
   }
 
   async getRequestAvailability(identity: MediaIdentity) {
@@ -141,7 +168,10 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
     if (!identity.tmdbId || (identity.mediaType !== "movie" && identity.mediaType !== "tv")) {
       throw new Error("Mock Seerr requires tmdbId");
     }
-    this.requested.add(`${identity.mediaType}:${identity.tmdbId}`);
+    const key = `${identity.mediaType}:${identity.tmdbId}`;
+    if (!this.requested.has(key)) {
+      this.requested.set(key, { requestedAt: Date.now(), percent: 8 });
+    }
   }
 
   async listRequests(opts?: {
@@ -150,11 +180,25 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
     skip?: number;
     mediaType?: "movie" | "tv" | "all";
   }): Promise<{ items: MediaRequestSummary[]; total: number }> {
-    const items: MediaRequestSummary[] = [...this.requested].map((key, i) => {
+    const items: MediaRequestSummary[] = [...this.requested.entries()].map(([key, state], i) => {
       const [mediaType, tmdbId] = key.split(":");
       const media = [requestableMovie, popularMovie, trendingTv].find(
         (m) => String(m.identity.tmdbId) === tmdbId,
       );
+      const seerr = mockSeerrAvailability(state);
+      const downloadPercent = seerr.downloadProgress
+        ? Math.max(
+            0,
+            Math.min(
+              99,
+              Math.floor(
+                ((seerr.downloadProgress.totalBytes - seerr.downloadProgress.bytesLeft) /
+                  seerr.downloadProgress.totalBytes) *
+                  100,
+              ),
+            ),
+          )
+        : null;
       return {
         id: i + 1,
         mediaType: (mediaType === "tv" ? "tv" : "movie") as "movie" | "tv",
@@ -162,9 +206,11 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
         title: media?.metadata.title ?? `Request ${tmdbId}`,
         year: media?.metadata.year,
         posterUrl: media?.metadata.posterUrl,
-        status: "PENDING",
-        mediaStatus: "PENDING",
-        createdAt: new Date().toISOString(),
+        status: seerr.requestStatus ?? "PENDING",
+        mediaStatus: seerr.mediaStatus,
+        createdAt: new Date(state.requestedAt).toISOString(),
+        ...(downloadPercent != null ? { downloadPercent } : {}),
+        playable: false,
       };
     });
     const filtered =

@@ -5,6 +5,7 @@ import { invalidateSeerrTitle } from "../cache.js";
 import type { AppContext } from "../context.js";
 import { requireFullAccess } from "../plugins/auth.js";
 import { resolveMediaByTmdb } from "../services/media-enrichment.js";
+import { enrichRequestSummaries } from "../services/request-enrichment.js";
 
 /** Requests run as the user's own Seerr account, so its permissions, quotas and 4K rights apply. */
 async function linkedSeerrUser(ctx: AppContext, jellyfinUserId: string): Promise<number> {
@@ -20,7 +21,7 @@ async function linkedSeerrUser(ctx: AppContext, jellyfinUserId: string): Promise
 
 export async function registerRequestRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   app.get("/api/requests", async (req) => {
-    const { session } = await requireFullAccess(ctx, req);
+    const { session, userContext } = await requireFullAccess(ctx, req);
     const query = z
       .object({
         take: z.coerce.number().int().positive().max(100).optional(),
@@ -34,13 +35,15 @@ export async function registerRequestRoutes(app: FastifyInstance, ctx: AppContex
       return { items: [], total: 0 };
     }
 
-    return ctx.seerr.listRequests({
+    const listed = await ctx.seerr.listRequests({
       asUser: await linkedSeerrUser(ctx, session.jellyfinUserId),
       take: query.take ?? 25,
       skip: query.skip ?? 0,
       filter: query.filter,
       mediaType: query.mediaType,
     });
+    const items = await enrichRequestSummaries(ctx, userContext, listed.items);
+    return { items, total: listed.total };
   });
 
   app.post("/api/request", async (req) => {

@@ -5,6 +5,12 @@ import { me, mediaByTmdb, primaryAction, requestMedia } from "@reclinarr/client"
 
 const DOWNLOAD_POLL_MS = 4_000;
 const APPROVAL_POLL_MS = 5_000;
+/** Seerr said available but Jellyfin may still be scanning — poll a bit slower. */
+const IMPORT_POLL_MS = 8_000;
+
+function shouldTrackRequest(kind: ReturnType<typeof primaryAction>["kind"], label: string): boolean {
+  return kind === "requested" || kind === "downloading" || label === "Almost ready";
+}
 
 /** Demo accounts (store review) can't request titles or start IPTV downloads; the API refuses both. */
 export function useIsDemoUser(): boolean {
@@ -29,7 +35,7 @@ function withLiveRequestState(base: Media, live: Media | undefined): Media {
 
 /**
  * Seerr request flow for one title: `request()` submits it, then the title is polled
- * so the primary button moves Request → Requested → Downloading n% → Play in place.
+ * so the primary button moves Request → Requested → Downloading n% → Almost ready → Play.
  */
 export function useMediaRequest(media: Media | null | undefined) {
   const qc = useQueryClient();
@@ -39,17 +45,24 @@ export function useMediaRequest(media: Media | null | undefined) {
   const target =
     (type === "movie" || type === "tv") && typeof tmdbId === "number" ? { type, tmdbId } : null;
   const [tracking, setTracking] = useState(false);
-  const baseKind = media ? primaryAction(media).kind : null;
+  const seedAction = media ? primaryAction(media) : null;
 
   const live = useQuery({
     queryKey: ["media", target?.type, target?.tmdbId],
     queryFn: () => mediaByTmdb(target!.type, target!.tmdbId),
-    enabled: Boolean(target && (tracking || baseKind === "requested" || baseKind === "downloading")),
+    enabled: Boolean(
+      target &&
+        (tracking ||
+          (seedAction != null && shouldTrackRequest(seedAction.kind, seedAction.label))),
+    ),
     refetchInterval: (q) => {
       const liveMedia = q.state.data?.media;
-      const kind = liveMedia ? primaryAction(liveMedia).kind : baseKind;
-      if (kind === "downloading") return DOWNLOAD_POLL_MS;
-      if (kind === "requested") return APPROVAL_POLL_MS;
+      const action = liveMedia ? primaryAction(liveMedia) : seedAction;
+      if (!action) return false;
+      if (action.kind === "play") return false;
+      if (action.kind === "downloading") return DOWNLOAD_POLL_MS;
+      if (action.label === "Almost ready") return IMPORT_POLL_MS;
+      if (action.kind === "requested") return APPROVAL_POLL_MS;
       return false;
     },
   });
@@ -68,15 +81,15 @@ export function useMediaRequest(media: Media | null | undefined) {
     () => (media ? withLiveRequestState(media, live.data?.media) : media),
     [media, live.data?.media],
   );
-  const baseAction = effective
+  const resolved = effective
     ? submit.isPending
       ? { ...primaryAction(effective), kind: "requested" as const, label: "Requesting…" }
       : primaryAction(effective)
     : null;
   const action =
-    demo && effective && baseAction?.kind !== "play"
+    demo && effective && resolved?.kind !== "play"
       ? { kind: "none" as const, label: "Not available", progress: null, hint: "" }
-      : baseAction;
+      : resolved;
 
   return {
     media: effective,
