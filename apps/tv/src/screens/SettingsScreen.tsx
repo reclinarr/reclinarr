@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { me } from "@reclinarr/client";
 import {
   AnalyticsConsentSettings,
+  IptvSettings,
   PlaybackLanguageSettings,
   PlaybackQualitySettings,
   colors,
@@ -25,6 +26,7 @@ export function SettingsScreen({ username }: { username: string }) {
         <View style={styles.card}>
           <PlaybackLanguageSettings />
           <PlaybackQualitySettings />
+          <IptvSettings />
           {session.data?.user.id ? (
             <AnalyticsConsentSettings userId={session.data.user.id} />
           ) : null}

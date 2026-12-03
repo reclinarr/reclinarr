@@ -9,7 +9,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MainTabParamList, Nav, RootStackParamList } from "./src/nav";
 import { attachClient, ensureClient, loadServerUrl } from "./src/session";
-import { AnalyticsConsentGate } from "@reclinarr/native-ui";
+import { AnalyticsConsentGate, useIptvEnabled } from "@reclinarr/native-ui";
 import { colors } from "./src/theme";
 import {
   HomeTabIcon,
@@ -137,6 +137,7 @@ const Details = withUser((_p) => <DetailsScreen />);
 function MainTabs() {
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
+  const iptvEnabled = useIptvEnabled();
   return (
     <Tab.Navigator
       screenOptions={{
@@ -185,6 +186,8 @@ function MainTabs() {
         options={{
           tabBarLabel: "Live",
           tabBarIcon: ({ focused }) => <LiveTabIcon focused={focused} />,
+          tabBarButton: iptvEnabled ? undefined : () => null,
+          tabBarItemStyle: iptvEnabled ? undefined : { display: "none", width: 0, height: 0 },
         }}
       />
       <Tab.Screen

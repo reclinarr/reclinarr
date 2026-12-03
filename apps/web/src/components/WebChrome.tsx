@@ -4,14 +4,23 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { logout, searchMedia } from "@reclinarr/client";
-import { AccentFill, Artwork, BrandLogo, colors, openMedia, useIsDemoUser, webGradient } from "@reclinarr/native-ui";
+import {
+  AccentFill,
+  Artwork,
+  BrandLogo,
+  colors,
+  openMedia,
+  useIptvEnabled,
+  useIsDemoUser,
+  webGradient,
+} from "@reclinarr/native-ui";
 import type { RootStackParamList } from "../nav";
 import { useWebLayout } from "../layout";
 import { clearSession } from "../session";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-const LINKS: Array<{ name: keyof RootStackParamList; label: string }> = [
+const ALL_LINKS: Array<{ name: keyof RootStackParamList; label: string }> = [
   { name: "Home", label: "Home" },
   { name: "Movies", label: "Movies" },
   { name: "Series", label: "Series" },
@@ -42,6 +51,8 @@ export function WebChrome({
   const [panelOpen, setPanelOpen] = useState(false);
   const { narrowHeader, compactHeader, logoSize } = layout;
   const demo = useIsDemoUser();
+  const iptvEnabled = useIptvEnabled();
+  const LINKS = iptvEnabled ? ALL_LINKS : ALL_LINKS.filter((link) => link.name !== "Live");
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(searchValue.trim()), 400);

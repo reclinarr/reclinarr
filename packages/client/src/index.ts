@@ -102,6 +102,13 @@ export {
   loadVideoQualityPrefSync,
   saveVideoQualityPref,
 } from "./quality-pref.js";
+export {
+  getIptvEnabled,
+  loadIptvEnabled,
+  loadIptvEnabledSync,
+  saveIptvEnabled,
+  subscribeIptvEnabled,
+} from "./iptv-pref.js";
 export type {
   AdminServicesResponse,
   ServiceEdit,
@@ -118,6 +125,7 @@ export {
   SUBTITLE_PREF_KEY,
   AUDIO_LANG_PREF_KEY,
   QUALITY_PREF_KEY,
+  IPTV_ENABLED_KEY,
   BW_PROBE_CACHE_KEY,
 } from "./storage.js";
 export type { KeyValueStorage } from "./storage.js";

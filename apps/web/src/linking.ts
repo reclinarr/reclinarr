@@ -3,8 +3,10 @@ import {
   getStateFromPath as navGetStateFromPath,
   type LinkingOptions,
 } from "@react-navigation/native";
+import { loadIptvEnabledSync } from "@reclinarr/client";
 import type { MediaIdentity } from "@reclinarr/shared";
 import type { PlayParams, RootStackParamList } from "./nav";
+import { webStorage } from "./storage";
 
 /**
  * Browse + deep-linkable Details/Player.
@@ -159,6 +161,9 @@ export const webLinking: LinkingOptions<RootStackParamList> = {
     // fighting a slow resolve and remounting the player mid-resume).
     const live = clean.match(/^play\/live\/([^/]+)$/);
     if (live) {
+      if (!loadIptvEnabledSync(webStorage)) {
+        return { routes: [{ name: "Home" }], index: 0 };
+      }
       return {
         routes: [
           {
@@ -173,6 +178,10 @@ export const webLinking: LinkingOptions<RootStackParamList> = {
         ],
         index: 0,
       };
+    }
+
+    if (clean === "live" && !loadIptvEnabledSync(webStorage)) {
+      return { routes: [{ name: "Home" }], index: 0 };
     }
 
     const identity = identityFromPlayPath(clean);
