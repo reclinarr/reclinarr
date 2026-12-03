@@ -194,11 +194,13 @@ export function PlayerScreen() {
   const lastSavedPos = useRef(0);
 
   useEffect(() => {
-    if (!params?.live || iptvEnabled) return;
+    const iptvPlayback =
+      Boolean(params?.live) || params?.source?.provider === "dispatcharr" || ready?.source?.provider === "dispatcharr";
+    if (!iptvPlayback || iptvEnabled) return;
     const nav = navigationRef.current;
     if (nav.canGoBack()) nav.goBack();
     else nav.reset({ index: 0, routes: [{ name: "Home" }] });
-  }, [params?.live, iptvEnabled]);
+  }, [params?.live, params?.source?.provider, ready?.source?.provider, iptvEnabled]);
 
   const identityKey = params?.identity
     ? [

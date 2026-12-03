@@ -65,6 +65,8 @@ export {
   requestDownloadPercent,
   requestProgressLabel,
   downloadPercentFromBytes,
+  gateIptvMedia,
+  withoutIptvAvailability,
 } from "./media.js";
 export type { PrimaryAction, PrimaryActionKind } from "./media.js";
 export { splitIntoShelves } from "./catalog.js";

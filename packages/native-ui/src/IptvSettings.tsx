@@ -48,17 +48,17 @@ export function IptvSettings() {
 
   return (
     <View style={styles.setting}>
-      <Text style={styles.title}>Live TV</Text>
+      <Text style={styles.title}>Live TV / IPTV</Text>
       <Text style={styles.copy}>
         {enabled
-          ? "IPTV / Live TV is on. Channel guide and Live navigation are available."
-          : "IPTV / Live TV is off. Live navigation and playback entry points are hidden."}
+          ? "IPTV is on. Live TV, on-demand IPTV playback, and IPTV caching are available."
+          : "IPTV is off. Live TV, on-demand Play, IPTV cache downloads, and related entry points are hidden."}
       </Text>
       {error ? <Text style={styles.error}>Couldn't save: {error}</Text> : null}
       <Pressable
         accessibilityRole="switch"
         accessibilityState={{ checked: enabled, disabled: busy }}
-        accessibilityLabel="Live TV"
+        accessibilityLabel="Live TV / IPTV"
         disabled={busy}
         onPress={() => void update(!enabled)}
         style={(state) => [
@@ -77,7 +77,7 @@ export function IptvSettings() {
               isTvFocused(state) ? styles.buttonTextFocused : null,
             ]}
           >
-            {busy ? "Saving…" : enabled ? "Turn off Live TV" : "Turn on Live TV"}
+            {busy ? "Saving…" : enabled ? "Turn off IPTV" : "Turn on IPTV"}
           </Text>
         )}
       </Pressable>

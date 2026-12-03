@@ -28,11 +28,11 @@ export function PlayerScreen() {
   const insets = useSafeAreaInsets();
   const params = route.params;
   const iptvEnabled = useIptvEnabled();
-  const live = Boolean(params?.live);
+  const iptvPlayback = Boolean(params?.live) || params?.source?.provider === "dispatcharr";
 
   useEffect(() => {
-    if (live && !iptvEnabled) navigation.goBack();
-  }, [live, iptvEnabled, navigation]);
+    if (iptvPlayback && !iptvEnabled) navigation.goBack();
+  }, [iptvPlayback, iptvEnabled, navigation]);
 
   useFocusEffect(
     useCallback(() => {
@@ -45,7 +45,7 @@ export function PlayerScreen() {
     }, []),
   );
 
-  if (live && !iptvEnabled) return null;
+  if (iptvPlayback && !iptvEnabled) return null;
 
   return (
     <SharedPlayer

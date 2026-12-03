@@ -9,13 +9,14 @@ export function PlayerScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, "Player">>();
   const iptvEnabled = useIptvEnabled();
-  const live = Boolean(route.params?.live);
+  const iptvPlayback =
+    Boolean(route.params?.live) || route.params?.source?.provider === "dispatcharr";
 
   useEffect(() => {
-    if (live && !iptvEnabled) navigation.goBack();
-  }, [live, iptvEnabled, navigation]);
+    if (iptvPlayback && !iptvEnabled) navigation.goBack();
+  }, [iptvPlayback, iptvEnabled, navigation]);
 
-  if (live && !iptvEnabled) return null;
+  if (iptvPlayback && !iptvEnabled) return null;
 
   return (
     <SharedPlayer
