@@ -20,9 +20,9 @@ See [native-unification.md](./native-unification.md). TV screens are written for
 | Launcher | Leanback banner, `LEANBACK_LAUNCHER` via `@react-native-tvos/config-tv` |
 | Server URL | First-run screen; Change server from the profile control |
 | Auth | Jellyfin login; session id stored on device and sent as `Cookie` |
-| D-pad | React Native TV focus |
-| Back | Stack pop; player exits first |
-| Playback | HLS, progressive, live MPEG-TS; seek cap; sideloaded subtitles |
+| D-pad | React Native TV focus; player reclaims root focus when chrome hides so the remote keeps working |
+| Back | Player: close menu → hide chrome → exit; otherwise stack pop |
+| Playback | HLS, progressive, live MPEG-TS; seek cap; sideloaded subtitles; VOD remaining time shows device-local **Ends at** clock |
 | Media keys | Play/pause, skip, live channel up/down |
 | Live TV | Channels, favourites, zap |
 
