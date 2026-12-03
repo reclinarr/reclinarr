@@ -17,6 +17,7 @@ import {
   cardBadge,
   formatRuntime,
   myListHas,
+  requestDownloadPercent,
   toggleMyList,
 } from "@reclinarr/client";
 import { Artwork } from "./Artwork.js";
@@ -51,10 +52,13 @@ function webTransition(property: string, open: boolean): ViewStyle {
 function cornerKind(media: Media): "play" | "download" | null {
   if (canPlayMedia(media)) return "play";
   if (media.preferredAction === "REQUEST") return "download";
+  if (requestDownloadPercent(media) != null) return "download";
   const seerr = media.availability.find((a) => a.provider === "seerr");
   if (
     seerr?.mediaStatus === "PENDING" ||
     seerr?.mediaStatus === "PROCESSING" ||
+    seerr?.mediaStatus === "AVAILABLE" ||
+    seerr?.mediaStatus === "PARTIALLY_AVAILABLE" ||
     seerr?.requestStatus === "PENDING" ||
     seerr?.requestStatus === "APPROVED"
   ) {

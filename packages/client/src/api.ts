@@ -897,6 +897,8 @@ export class ReclinarrClient {
         mediaStatus?: string;
         createdAt?: string;
         is4k?: boolean;
+        downloadPercent?: number | null;
+        playable?: boolean;
       }>;
       total: number;
     }>(`/api/requests${suffix}`);

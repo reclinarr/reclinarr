@@ -97,6 +97,13 @@ export interface MediaRequestSummary {
   mediaStatus?: string;
   createdAt?: string;
   is4k?: boolean;
+  /**
+   * Seerr Radarr/Sonarr queue percent when known (0–99).
+   * Filled by API enrichment for in-flight requests.
+   */
+  downloadPercent?: number | null;
+  /** True when Jellyfin can already play this title in Reclinarr. */
+  playable?: boolean;
 }
 
 export interface RequestProvider extends MediaProvider {
