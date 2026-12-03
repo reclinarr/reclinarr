@@ -46,11 +46,13 @@ import {
   trackTelemetry,
 } from "@reclinarr/client";
 import {
+  activeSkipMarker,
   availableVideoQualities,
   formatPlaybackIoError,
   isBehindLiveWindowError,
   isNonRecoverableLiveError,
   normalizeLanguageTag,
+  skipMarkerLabel,
   videoQualityLabel,
   type AudioTrack,
   type EpisodeListItem,
@@ -369,6 +371,23 @@ export function PlayerScreen({
     [isLive, reveal],
   );
 
+  const seekToSeconds = useCallback(
+    (seconds: number) => {
+      if (isLive) return;
+      const dur = knownDurationRef.current;
+      const cap = seekCapRef.current;
+      const maxDur = dur > 0 && Number.isFinite(dur) ? dur : Infinity;
+      const maxCap = Number.isFinite(cap) ? cap : Infinity;
+      const max = Math.min(maxDur, maxCap);
+      const next = Math.max(0, max === Infinity ? seconds : Math.min(max, seconds));
+      seekFn.current?.(next);
+      positionRef.current = next;
+      setPosition(next);
+      reveal();
+    },
+    [isLive, reveal],
+  );
+
   const seekToRatio = useCallback(
     (ratio: number) => {
       if (isLive) return;
@@ -629,11 +648,13 @@ export function PlayerScreen({
   const seekCap = seekCapForSource(source, knownDuration);
   // Each progress tick that sets `position` re-renders this whole screen (~125 ms on an
   // armv7 TV, 4 ticks/s). Only the iOS subtitle overlay needs every tick; the chrome
-  // shows whole seconds; with both hidden, ticks update positionRef alone.
+  // shows whole seconds; with both hidden, ticks update positionRef alone — except when
+  // Skip Intro/Recap markers need second-level playhead updates while chrome is hidden.
+  const needsSkipPosition = Boolean(source.skipMarkers?.length);
   positionRenderRef.current =
     Platform.OS === "ios" && source.hls && sessionId && subIndex != null
       ? "ticks"
-      : controls
+      : controls || needsSkipPosition
         ? "seconds"
         : "never";
   pausedRef.current = paused;
@@ -1332,6 +1353,10 @@ export function PlayerScreen({
     remainingSeconds != null && remainingSeconds > 0 ? formatEndsAtClock(remainingSeconds) : "";
   const scrubTipRatio =
     scrubHover !== null && knownDuration > 0 ? Math.min(1, Math.max(0, scrubHover / knownDuration)) : null;
+  const skipActive =
+    !isLive && !error && autoplayCountdown == null
+      ? activeSkipMarker(source.skipMarkers, position)
+      : null;
 
   return (
     <Pressable
@@ -1573,6 +1598,38 @@ export function PlayerScreen({
           <Text style={styles.autoplayText}>Next episode in {autoplayCountdown} seconds</Text>
           <Button label="Play next episode" onPress={() => void playNextEpisodeByUser()} showFocusRing hasTVPreferredFocus />
           <Button label="Back to browsing" variant="ghost" onPress={handleClose} showFocusRing />
+        </View>
+      ) : null}
+
+      {skipActive ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.skipPanel,
+            {
+              bottom: (controls ? 118 : 36) + insetBottom,
+              right: 20 + insetRight,
+            },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={skipMarkerLabel(skipActive.kind)}
+            hasTVPreferredFocus={Platform.isTV && !controls}
+            onFocus={() => onChromeFocusChange(true)}
+            onBlur={() => onChromeFocusChange(false)}
+            onPress={() => {
+              trackFeature(skipActive.kind === "recap" ? "skip_recap" : "skip_intro");
+              seekToSeconds(skipActive.endSeconds);
+            }}
+            style={(state) => [
+              styles.skipBtn,
+              isTvFocused(state) && styles.skipBtnFocused,
+              Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null,
+            ]}
+          >
+            <Text style={styles.skipBtnText}>{skipMarkerLabel(skipActive.kind)}</Text>
+          </Pressable>
         </View>
       ) : null}
 
@@ -2401,6 +2458,32 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   autoplayPanel: { position: "absolute", right: 24, bottom: 100, maxWidth: 340, backgroundColor: "#181818", borderRadius: 8, padding: 20, gap: 12, zIndex: 20 },
+  skipPanel: {
+    position: "absolute",
+    zIndex: 18,
+    pointerEvents: "box-none",
+  },
+  skipBtn: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 4,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderWidth: 2,
+    borderColor: "transparent",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  skipBtnFocused: {
+    borderColor: colors.focus,
+    backgroundColor: "#fff",
+  },
+  skipBtnText: {
+    color: "#111",
+    fontSize: Platform.isTV ? 18 : 15,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+  },
   autoplayText: { color: "#fff", fontSize: 18, fontWeight: "600" },
   errorText: { color: colors.danger, fontSize: 16, textAlign: "center", maxWidth: 420 },
   errorCloseBtn: {

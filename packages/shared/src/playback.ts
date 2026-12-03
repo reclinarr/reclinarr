@@ -32,6 +32,14 @@ export const AudioTrackSchema = z.object({
 });
 export type AudioTrack = z.infer<typeof AudioTrackSchema>;
 
+/** Skip Intro / Skip Recap ranges from Jellyfin media segments or chapter markers. */
+export const PlaybackSkipMarkerSchema = z.object({
+  kind: z.enum(["intro", "recap"]),
+  startSeconds: z.number().nonnegative(),
+  endSeconds: z.number().positive(),
+});
+export type PlaybackSkipMarker = z.infer<typeof PlaybackSkipMarkerSchema>;
+
 export const PlaybackSourceSchema = z.object({
   resolvedIdentity: MediaIdentitySchema.optional(),
   provider: z.enum(["jellyfin", "cache", "dispatcharr"]),
@@ -60,6 +68,11 @@ export const PlaybackSourceSchema = z.object({
   cacheExpiresAt: z.string().optional(),
   subtitles: z.array(SubtitleTrackSchema).optional(),
   audioTracks: z.array(AudioTrackSchema).optional(),
+  /**
+   * Intro / Recap skip ranges when Jellyfin (or Chapter Segments) provides markers.
+   * Absent or empty → player must not show a fake Skip button.
+   */
+  skipMarkers: z.array(PlaybackSkipMarkerSchema).optional(),
   /** Source video height when known (from Jellyfin MediaStreams). */
   sourceHeight: z.number().int().positive().optional(),
   /** Source video bitrate (bits/s) when known. */

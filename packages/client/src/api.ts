@@ -86,6 +86,8 @@ export const TELEMETRY_FEATURES = [
   "subtitle_change",
   "audio_language_change",
   "video_quality_change",
+  "skip_intro",
+  "skip_recap",
   "next_episode",
   "autoplay_next",
 ] as const;
