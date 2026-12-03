@@ -67,6 +67,31 @@ const library: Media[] = [
     ],
     preferredAction: "PLAY_JELLYFIN",
   },
+  {
+    identity: {
+      jellyfinItemId: "jf-mrrobot-s01e02",
+      tmdbId: 62560,
+      mediaType: "episode",
+      seasonNumber: 1,
+      episodeNumber: 2,
+    },
+    metadata: {
+      title: "Mr. Robot S1E2",
+      year: 2015,
+      overview: "eps1.1_ones-and-zer0es.mpeg",
+    },
+    availability: [
+      {
+        provider: "jellyfin",
+        available: true,
+        itemId: "jf-mrrobot-s01e02",
+        canPlay: true,
+        positionSeconds: 0,
+        durationSeconds: 3600,
+      },
+    ],
+    preferredAction: "PLAY_JELLYFIN",
+  },
 ];
 
 for (const m of library) {
@@ -151,10 +176,13 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
   }
 
   async listEpisodesForSeries(_ctx: UserContext, seriesItemId: string): Promise<Media[]> {
+    const seed = library.find((m) => m.identity.jellyfinItemId === seriesItemId);
+    const tmdbId = seed?.identity.tmdbId;
     return library.filter(
       (m) =>
         m.identity.mediaType === "episode" &&
         (m.identity.jellyfinItemId === seriesItemId ||
+          (tmdbId != null && m.identity.tmdbId === tmdbId) ||
           m.metadata.title.toLowerCase().includes("episode")),
     );
   }
@@ -175,12 +203,27 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
       media.availability.find((a) => a.provider === "jellyfin")?.positionSeconds ?? 0;
     const durationSeconds =
       media.availability.find((a) => a.provider === "jellyfin")?.durationSeconds ?? 120;
+    const audioTracks = [
+      { index: 1, language: "en", label: "English" },
+      { index: 2, language: "it", label: "Italian" },
+    ];
+    const preferred =
+      opts?.audioStreamIndex ??
+      (opts?.preferredAudioLanguage === "it"
+        ? 2
+        : opts?.preferredAudioLanguage === "en"
+          ? 1
+          : 1);
+    const audioStreamIndex = audioTracks.some((track) => track.index === preferred)
+      ? preferred
+      : 1;
     return {
       provider: "jellyfin",
       delivery: {
         mode: "direct",
         // Public sample asset so clients can exercise player chrome in mock mode.
-        url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+        // audioStreamIndex is echoed so the player language picker can highlight selection.
+        url: `https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4?audioStreamIndex=${audioStreamIndex}`,
       },
       directPlay: true,
       playMethod: "DirectPlay",
@@ -194,6 +237,21 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
         opts?.startPositionSeconds != null && opts.startPositionSeconds > 0
           ? opts.startPositionSeconds
           : saved,
+      audioTracks,
+      subtitles: [
+        {
+          index: 0,
+          language: "en",
+          label: "English",
+          url: "/api/playback/bazarr/subtitle/mock-en",
+        },
+        {
+          index: 1,
+          language: "it",
+          label: "Italian",
+          url: "/api/playback/bazarr/subtitle/mock-it",
+        },
+      ],
     };
   }
 

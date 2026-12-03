@@ -77,6 +77,7 @@ export {
   isIptvProgressSource,
   seekCapForSource,
   textSubtitles,
+  audioStreamIndexFromSource,
   withCatalogueDuration,
   formatCacheTtlRemaining,
   resumeSecondsFromSource,
