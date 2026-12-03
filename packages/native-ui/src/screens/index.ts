@@ -11,6 +11,7 @@ export { SearchScreen } from "./SearchScreen.js";
 export { DownloadsScreen } from "./DownloadsScreen.js";
 export { RequestsScreen } from "./RequestsScreen.js";
 export { LoginScreen, loginKeyboardBehavior } from "./LoginScreen.js";
+export { WhosWatchingScreen } from "./WhosWatchingScreen.js";
 export { ServerScreen } from "./ServerScreen.js";
 export { DetailsScreen } from "./DetailsScreen.js";
 export { LiveScreen } from "./LiveScreen.js";

@@ -16,7 +16,7 @@ export function ServerScreen({
   paddingBottom = 24,
   wrapper,
 }: {
-  nav: Pick<ScreenNav, "resetToLogin" | "goBack">;
+  nav: Pick<ScreenNav, "resetToLogin" | "resetToProfiles" | "goBack">;
   storage: KeyValueStorage;
   canCancel?: boolean;
   paddingTop?: number;
@@ -35,7 +35,7 @@ export function ServerScreen({
       await clearSession(storage);
       const origin = await saveServerUrl(storage, url);
       attachClient(storage, origin);
-      nav.resetToLogin?.();
+      (nav.resetToProfiles ?? nav.resetToLogin)?.();
     } catch (err) {
       setError((err as Error).message || "Could not reach Reclinarr");
     } finally {

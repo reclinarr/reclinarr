@@ -86,7 +86,7 @@ export function WebChrome({
   const narrowSearchExpanded = narrowHeader && searchOpen;
   const searchOpenWidth = compactHeader ? 200 : 260;
 
-  async function signOut() {
+  async function switchProfile() {
     try {
       await logout();
     } catch {
@@ -95,7 +95,7 @@ export function WebChrome({
     await clearSession();
     await queryClient.cancelQueries();
     queryClient.clear();
-    navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+    navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
   }
 
   return (
@@ -324,9 +324,9 @@ export function WebChrome({
                 <Pressable
                   accessibilityRole="button"
                   style={styles.menuItem}
-                  onPress={() => void signOut()}
+                  onPress={() => void switchProfile()}
                 >
-                  <Text style={[styles.menuText, styles.menuTextDanger]}>Sign out</Text>
+                  <Text style={styles.menuText}>Switch profile</Text>
                 </Pressable>
               </View>
             ) : null}

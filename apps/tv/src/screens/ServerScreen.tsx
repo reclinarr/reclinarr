@@ -22,7 +22,7 @@ export function ServerScreen() {
     await clearSession();
       const origin = await saveServerUrl(url);
       attachClient(origin);
-      navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+      navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
     } catch (err) {
       setError((err as Error).message || "Could not reach Reclinarr");
     } finally {
