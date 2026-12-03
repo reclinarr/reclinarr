@@ -10,8 +10,13 @@ import type {
   PlaybackResolveResult,
   PlaybackSource,
   SubtitleTrack,
+  VideoQuality,
 } from "@reclinarr/shared";
-import { POSTHOG_PROJECT_KEY } from "@reclinarr/shared";
+import {
+  POSTHOG_PROJECT_KEY,
+  resolveSessionQuality,
+  streamingCapsForQuality,
+} from "@reclinarr/shared";
 import { loadAudioLanguagePref } from "./audio-pref.js";
 import type {
   AdminServicesResponse,
@@ -26,6 +31,7 @@ import {
   type PreferencesResponse,
   type UserPreferences,
 } from "./preferences.js";
+import { loadVideoQualityPref } from "./quality-pref.js";
 import { BW_PROBE_CACHE_KEY, type KeyValueStorage } from "./storage.js";
 import { sessionCookieHeader, withCatalogueDuration } from "./playback.js";
 import { SESSION_COOKIE } from "./session.js";
@@ -51,8 +57,8 @@ const PLAY_BUFFER_TIMEOUT_MS = 60_000;
 const BW_PROBE_BYTES = 1_500_000;
 const BW_PROBE_TTL_MS = 5 * 60_000;
 const BW_PROBE_HEADROOM = 0.65;
-const BW_MIN = 2_000_000;
-const BW_MAX = 20_000_000;
+const BW_MIN = 1_500_000;
+const BW_MAX = 40_000_000;
 const POSTHOG_BATCH_URL = "https://eu.i.posthog.com/batch/";
 const TELEMETRY_EVENTS = new Set([
   "client.api_operation",
@@ -76,6 +82,7 @@ export const TELEMETRY_FEATURES = [
   "live_zap",
   "subtitle_change",
   "audio_language_change",
+  "video_quality_change",
   "next_episode",
   "autoplay_next",
 ] as const;
@@ -911,6 +918,10 @@ export class ReclinarrClient {
       audioStreamIndex?: number;
       preferredAudioLanguage?: string;
       maxStreamingBitrate?: number;
+      maxHeight?: number | null;
+      videoQuality?: VideoQuality;
+      /** Settings default — caps the quality ladder returned on the source. */
+      settingsMaxQuality?: VideoQuality;
       deviceProfile?: "web" | "ios" | "android";
     },
   ) {
@@ -922,6 +933,9 @@ export class ReclinarrClient {
         audioStreamIndex: opts?.audioStreamIndex,
         preferredAudioLanguage: opts?.preferredAudioLanguage,
         maxStreamingBitrate: opts?.maxStreamingBitrate,
+        maxHeight: opts?.maxHeight ?? undefined,
+        videoQuality: opts?.videoQuality,
+        settingsMaxQuality: opts?.settingsMaxQuality,
         deviceProfile: opts?.deviceProfile,
       }),
     });
@@ -989,6 +1003,11 @@ export class ReclinarrClient {
       /** Force a Jellyfin MediaStreams audio index (player language picker). */
       audioStreamIndex?: number;
       deviceProfile?: "web" | "ios" | "android";
+      /**
+       * Session quality override (player menu). Defaults to Settings max;
+       * Auto uses bandwidth probe ABR capped by Settings + media.
+       */
+      videoQuality?: VideoQuality;
       onBuffering?: (info: {
         acquisitionId: string;
         bytesDownloaded?: number;
@@ -997,11 +1016,25 @@ export class ReclinarrClient {
     },
   ): Promise<PlaybackSource> {
     const started = Date.now();
-    const maxStreamingBitrate = await this.measurePlaybackBitrate(identity.jellyfinItemId);
+    const probedBitrate = await this.measurePlaybackBitrate(identity.jellyfinItemId);
     const preferredAudioLanguage =
       opts?.audioStreamIndex != null ? null : await loadAudioLanguagePref(this.storage);
+    const settingsMax = await loadVideoQualityPref(this.storage);
+    const requested = opts?.videoQuality ?? settingsMax;
+    const sessionQuality = resolveSessionQuality({
+      requested,
+      settingsMax,
+      sourceHeight: null,
+    });
+    const caps = streamingCapsForQuality({
+      quality: sessionQuality,
+      probedBitrate,
+    });
     const resolveOpts = {
-      maxStreamingBitrate,
+      maxStreamingBitrate: caps.maxStreamingBitrate,
+      maxHeight: caps.maxHeight,
+      videoQuality: sessionQuality,
+      settingsMaxQuality: settingsMax,
       startPositionSeconds: opts?.startPositionSeconds,
       deviceProfile: opts?.deviceProfile ?? inferDeviceProfile(),
       ...(opts?.audioStreamIndex != null ? { audioStreamIndex: opts.audioStreamIndex } : {}),

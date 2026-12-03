@@ -55,6 +55,12 @@ export interface PlaybackProvider extends MediaProvider {
       preferredAudioLanguage?: string;
       /** Optional client-measured throughput cap (bits/s). */
       maxStreamingBitrate?: number;
+      /** Cap transcode/DirectPlay height (quality ladder). */
+      maxHeight?: number | null;
+      /** Session quality for ladder metadata on the PlaybackSource. */
+      videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      /** Settings default max — caps availableQualities. */
+      settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
       /**
        * Client capability profile. `ios`/`android` prefer DirectPlay/DirectStream
        * (single URL) so native players are not stuck on HLS segment auth.

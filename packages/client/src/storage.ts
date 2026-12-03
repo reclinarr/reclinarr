@@ -7,6 +7,8 @@ export interface KeyValueStorage {
 export const DEVICE_ID_KEY = "reclinarr_device_id";
 export const SUBTITLE_PREF_KEY = "reclinarr_subtitle_pref";
 export const AUDIO_LANG_PREF_KEY = "reclinarr_audio_lang_pref";
+/** Default max streaming quality: `auto` | `2160` | `1080` | `720` | `480`. */
+export const QUALITY_PREF_KEY = "reclinarr_video_quality_pref";
 export const BW_PROBE_CACHE_KEY = "reclinarr.bwProbe";
 
 export async function readStorage(storage: KeyValueStorage | undefined, key: string): Promise<string | null> {

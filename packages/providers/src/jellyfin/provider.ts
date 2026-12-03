@@ -1,5 +1,17 @@
-import type { Media, MediaIdentity, MediaType, PlaybackSource, ProviderHealth } from "@reclinarr/shared";
-import { pickAudioTrackIndex, ProviderError } from "@reclinarr/shared";
+import type {
+  Media,
+  MediaIdentity,
+  MediaType,
+  PlaybackSource,
+  ProviderHealth,
+  VideoQuality,
+} from "@reclinarr/shared";
+import {
+  availableVideoQualities,
+  pickAudioTrackIndex,
+  ProviderError,
+  resolveSessionQuality,
+} from "@reclinarr/shared";
 import { HttpClient, mediaBrowserAuth } from "../http.js";
 import type { LibraryProvider, PlaybackProvider, UserContext } from "../types.js";
 import { JELLYFIN_CAPABILITIES } from "../types.js";
@@ -375,6 +387,10 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       preferredAudioLanguage?: string;
       /** Client-measured cap (bits/s); combined with a server probe of the Jellyfin hop. */
       maxStreamingBitrate?: number;
+      /** Cap output height via DeviceProfile CodecProfiles. */
+      maxHeight?: number | null;
+      videoQuality?: VideoQuality;
+      settingsMaxQuality?: VideoQuality;
       deviceProfile?: "web" | "ios" | "android";
     },
   ): Promise<PlaybackSource | null> {
@@ -404,6 +420,8 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
         ? Math.min(opts.maxStreamingBitrate, probed)
         : probed,
     );
+    const maxHeight =
+      opts?.maxHeight != null && opts.maxHeight > 0 ? Math.floor(opts.maxHeight) : null;
 
     const requestInfo = (audioStreamIndex?: number) =>
       this.httpFor(userContext).request(
@@ -414,8 +432,8 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
           body: {
             UserId: userContext.jellyfinUserId,
             DeviceProfile: native
-              ? nativeDeviceProfile(deviceProfile, maxStreamingBitrate)
-              : browserDeviceProfile(maxStreamingBitrate),
+              ? nativeDeviceProfile(deviceProfile, maxStreamingBitrate, maxHeight)
+              : browserDeviceProfile(maxStreamingBitrate, maxHeight),
             EnableDirectPlay: true,
             EnableDirectStream: true,
             EnableTranscoding: true,
@@ -536,6 +554,28 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
         };
       });
 
+    const videoStream = (source.MediaStreams ?? []).find((s) => s.Type === "Video");
+    const sourceHeight =
+      typeof videoStream?.Height === "number" && videoStream.Height > 0
+        ? videoStream.Height
+        : undefined;
+    const sourceBitrate =
+      typeof videoStream?.BitRate === "number" && videoStream.BitRate > 0
+        ? videoStream.BitRate
+        : typeof source.Bitrate === "number" && source.Bitrate > 0
+          ? source.Bitrate
+          : undefined;
+    const settingsMax = opts?.settingsMaxQuality ?? "auto";
+    const selectedQuality = resolveSessionQuality({
+      requested: opts?.videoQuality ?? "auto",
+      settingsMax,
+      sourceHeight,
+    });
+    const availableQualities = availableVideoQualities({
+      sourceHeight,
+      settingsMax,
+    });
+
     return {
       provider: "jellyfin",
       delivery: { mode: "proxy", url: proxyUrl },
@@ -556,6 +596,10 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       ...(durationSeconds != null && durationSeconds > 0 ? { durationSeconds } : {}),
       audioTracks,
       subtitles,
+      ...(sourceHeight != null ? { sourceHeight } : {}),
+      ...(sourceBitrate != null ? { sourceBitrate } : {}),
+      selectedQuality,
+      availableQualities,
     };
   }
 
@@ -1146,14 +1190,35 @@ function isNativeSafeAudio(codec: string | undefined): boolean {
   return ["aac", "mp3", "ac3", "eac3", "flac", "alac", "opus"].includes(c);
 }
 
+function heightCondition(maxHeight: number | null | undefined) {
+  const height = maxHeight != null && maxHeight > 0 ? Math.floor(maxHeight) : 2160;
+  const width = Math.round((height * 16) / 9);
+  return [
+    {
+      Condition: "LessThanEqual",
+      Property: "Width",
+      Value: String(Math.max(width, height)),
+      IsRequired: true,
+    },
+    {
+      Condition: "LessThanEqual",
+      Property: "Height",
+      Value: String(height),
+      IsRequired: true,
+    },
+  ];
+}
+
 /** iOS/Android profile — DirectPlay only containers the OS player can open. */
 function nativeDeviceProfile(
   kind: "ios" | "android",
   maxStreamingBitrate: number,
+  maxHeight?: number | null,
 ) {
   const videoAudio = "aac,mp3,ac3,eac3,flac,alac,opus";
   const videoCodecs = "h264,hevc,mpeg4,vp9";
   const maxBitrate = clampStreamingBitrate(maxStreamingBitrate);
+  const sizeLimits = heightCondition(maxHeight);
   const directPlayContainers = [
     {
       Container: "mp4,m4v,mov",
@@ -1219,18 +1284,7 @@ function nativeDeviceProfile(
             Value: "10",
             IsRequired: false,
           },
-          {
-            Condition: "LessThanEqual",
-            Property: "Width",
-            Value: "3840",
-            IsRequired: false,
-          },
-          {
-            Condition: "LessThanEqual",
-            Property: "Height",
-            Value: "2160",
-            IsRequired: false,
-          },
+          ...sizeLimits,
         ],
       },
       {
@@ -1249,6 +1303,7 @@ function nativeDeviceProfile(
             Value: "8",
             IsRequired: false,
           },
+          ...sizeLimits,
         ],
       },
     ],
@@ -1271,11 +1326,15 @@ function nativeDeviceProfile(
  * Browser-safe profile. Do NOT advertise DTS/TrueHD/EAC3/AC3 as DirectPlay —
  * Chromium will play video and silently drop unsupported audio.
  */
-function browserDeviceProfile(maxStreamingBitrate: number) {
+function browserDeviceProfile(
+  maxStreamingBitrate: number,
+  maxHeight?: number | null,
+) {
   // No AC3/DTS/TrueHD/FLAC in DirectPlay — Chrome plays video and drops them silently.
   const videoAudio = "aac,mp3,opus,vorbis";
   const videoCodecs = "h264,vp8,vp9,av1";
   const maxBitrate = clampStreamingBitrate(maxStreamingBitrate);
+  const sizeLimits = heightCondition(maxHeight);
   return {
     Name: "Reclinarr Web",
     MaxStreamingBitrate: maxBitrate,
@@ -1331,6 +1390,26 @@ function browserDeviceProfile(maxStreamingBitrate: number) {
     ],
     ContainerProfiles: [],
     CodecProfiles: [
+      {
+        Type: "Video",
+        Codec: "h264",
+        Conditions: [...sizeLimits],
+      },
+      {
+        Type: "Video",
+        Codec: "hevc",
+        Conditions: [...sizeLimits],
+      },
+      {
+        Type: "Video",
+        Codec: "av1",
+        Conditions: [...sizeLimits],
+      },
+      {
+        Type: "Video",
+        Codec: "vp9",
+        Conditions: [...sizeLimits],
+      },
       {
         Type: "VideoAudio",
         Codec: "aac",

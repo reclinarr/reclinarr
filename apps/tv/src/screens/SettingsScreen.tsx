@@ -1,7 +1,12 @@
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { me } from "@reclinarr/client";
-import { AnalyticsConsentSettings, PlaybackLanguageSettings, colors } from "@reclinarr/native-ui";
+import {
+  AnalyticsConsentSettings,
+  PlaybackLanguageSettings,
+  PlaybackQualitySettings,
+  colors,
+} from "@reclinarr/native-ui";
 import { Chrome } from "../components/Chrome";
 import { PageHeading } from "../components/PageHeading";
 import { useTvLayout } from "../layout";
@@ -19,6 +24,7 @@ export function SettingsScreen({ username }: { username: string }) {
       >
         <View style={styles.card}>
           <PlaybackLanguageSettings />
+          <PlaybackQualitySettings />
           {session.data?.user.id ? (
             <AnalyticsConsentSettings userId={session.data.user.id} />
           ) : null}

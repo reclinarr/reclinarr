@@ -10,6 +10,7 @@ import {
   PlayerScreen as SharedPlayer,
   AnalyticsConsentSettings,
   PlaybackLanguageSettings,
+  PlaybackQualitySettings,
 } from "@reclinarr/native-ui";
 import { WebVideoSurface } from "@reclinarr/player-web";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
@@ -386,6 +387,7 @@ export function SettingsScreen({ username }: { username: string }) {
         <Text style={styles.copy}>Signed in as {username}</Text>
         <Text style={styles.sectionTitle}>Playback</Text>
         <PlaybackLanguageSettings />
+        <PlaybackQualitySettings />
         <ServicesSettings />
         {session.data?.user.id ? (
           <>

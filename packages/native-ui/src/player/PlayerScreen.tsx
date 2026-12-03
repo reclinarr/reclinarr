@@ -46,15 +46,18 @@ import {
   trackTelemetry,
 } from "@reclinarr/client";
 import {
+  availableVideoQualities,
   formatPlaybackIoError,
   isBehindLiveWindowError,
   isNonRecoverableLiveError,
   normalizeLanguageTag,
+  videoQualityLabel,
   type AudioTrack,
   type EpisodeListItem,
   type MediaIdentity,
   type PlaybackSource,
   type SubtitleTrack,
+  type VideoQuality,
 } from "@reclinarr/shared";
 import { Artwork } from "../Artwork.js";
 import { Button } from "../Button.js";
@@ -76,6 +79,7 @@ import {
   NfPauseIcon,
   NfPlayIcon,
   NfPreviousEpisodeIcon,
+  NfQualityIcon,
   NfRewind10Icon,
   NfSpeedIcon,
   NfVolumeIcon,
@@ -241,7 +245,8 @@ export function PlayerScreen({
   const [audioIndex, setAudioIndex] = useState<number | null>(() =>
     audioStreamIndexFromSource(params.source),
   );
-  const [menu, setMenu] = useState<"none" | "subs" | "speed" | "episodes">("none");
+  const [menu, setMenu] = useState<"none" | "subs" | "speed" | "quality" | "episodes">("none");
+  const [qualityBusy, setQualityBusy] = useState(false);
   const menuRef = useRef(menu);
   menuRef.current = menu;
   const [episodeItems, setEpisodeItems] = useState<EpisodeListItem[]>([]);
@@ -1026,6 +1031,52 @@ export function PlayerScreen({
     [onReplaceParams],
   );
 
+  const qualityOptions =
+    source.availableQualities ??
+    availableVideoQualities({
+      sourceHeight: source.sourceHeight,
+      settingsMax: source.selectedQuality === "auto" ? "auto" : source.selectedQuality,
+    });
+  const selectedQuality: VideoQuality = source.selectedQuality ?? "auto";
+  const showQualityMenu = !isLive && source.provider === "jellyfin" && qualityOptions.length > 1;
+
+  const changeVideoQuality = useCallback(
+    async (next: VideoQuality) => {
+      if (!identity || qualityBusy || next === selectedQuality) {
+        setMenu("none");
+        return;
+      }
+      setQualityBusy(true);
+      setError(null);
+      setIsBuffering(true);
+      try {
+        const nextSource = await resolvePlaybackForPlay(identity, {
+          startPositionSeconds: positionRef.current,
+          videoQuality: next,
+          meta: source.durationSeconds
+            ? { durationSeconds: source.durationSeconds }
+            : undefined,
+        });
+        trackFeature("video_quality_change");
+        setMenu("none");
+        onReplaceParams({
+          source: {
+            ...nextSource,
+            startPositionSeconds: positionRef.current,
+          },
+          title: params.title,
+          identity,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not change quality");
+        setIsBuffering(false);
+      } finally {
+        setQualityBusy(false);
+      }
+    },
+    [identity, onReplaceParams, params.title, qualityBusy, selectedQuality, source.durationSeconds],
+  );
+
   const ensureEpisodeItems = useCallback(async () => {
     if (!seriesTmdbId) return episodeItems;
     if (episodeItems.length) return episodeItems;
@@ -1745,6 +1796,16 @@ export function PlayerScreen({
                 >
                   <NfAudioSubsIcon size={28} />
                 </IconButton>
+                {showQualityMenu ? (
+                  <IconButton
+                    onPress={() => setMenu((m) => (m === "quality" ? "none" : "quality"))}
+                    label="Video quality"
+                    disabled={qualityBusy}
+                    onTvFocusChange={onChromeFocusChange}
+                  >
+                    <NfQualityIcon size={28} />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   onPress={() => setMenu((m) => (m === "speed" ? "none" : "speed"))}
                   label="Playback speed"
@@ -1853,6 +1914,38 @@ export function PlayerScreen({
                     </Pressable>
                   ))}
                 </View>
+              </View>
+            ) : null}
+
+            {menu === "quality" ? (
+              <View style={styles.menu}>
+                <Text style={styles.menuHeading}>Video quality</Text>
+                {qualityOptions.map((option, i) => (
+                  <Pressable
+                    key={option.id}
+                    hasTVPreferredFocus={Platform.isTV && i === 0}
+                    onFocus={() => onChromeFocusChange(true)}
+                    onBlur={() => onChromeFocusChange(false)}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: selectedQuality === option.id,
+                      disabled: qualityBusy,
+                    }}
+                    disabled={qualityBusy}
+                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
+                    onPress={() => void changeVideoQuality(option.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.menuItem,
+                        selectedQuality === option.id && styles.menuItemActive,
+                      ]}
+                    >
+                      {option.label || videoQualityLabel(option.id)}
+                      {option.id === "auto" ? " · Adaptive" : ""}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
             ) : null}
 

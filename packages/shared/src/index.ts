@@ -1,6 +1,7 @@
 export * from "./identity.js";
 export * from "./media.js";
 export * from "./playback.js";
+export * from "./streaming-quality.js";
 export * from "./subtitles.js";
 export * from "./iptv-language.js";
 export * from "./acquisition.js";

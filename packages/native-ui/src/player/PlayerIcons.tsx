@@ -208,6 +208,17 @@ export function NfSpeedIcon({ size = 28, color = "#fff" }: IconProps) {
   );
 }
 
+/** Video quality / resolution bars. */
+export function NfQualityIcon({ size = 28, color = "#fff" }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={4} y={14} width={3.2} height={5} rx={0.8} fill={color} />
+      <Rect x={10.4} y={10} width={3.2} height={9} rx={0.8} fill={color} />
+      <Rect x={16.8} y={5} width={3.2} height={14} rx={0.8} fill={color} />
+    </Svg>
+  );
+}
+
 /** Fullscreen corners. */
 export function NfFullscreenIcon({
   size = 26,

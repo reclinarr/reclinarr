@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MediaIdentitySchema } from "./identity.js";
+import { VideoQualityOptionSchema, VideoQualitySchema } from "./streaming-quality.js";
 
 export const PlaybackDeliverySchema = z.discriminatedUnion("mode", [
   z.object({
@@ -59,6 +60,14 @@ export const PlaybackSourceSchema = z.object({
   cacheExpiresAt: z.string().optional(),
   subtitles: z.array(SubtitleTrackSchema).optional(),
   audioTracks: z.array(AudioTrackSchema).optional(),
+  /** Source video height when known (from Jellyfin MediaStreams). */
+  sourceHeight: z.number().int().positive().optional(),
+  /** Source video bitrate (bits/s) when known. */
+  sourceBitrate: z.number().int().positive().optional(),
+  /** Active quality for this session (Auto or a locked rung). */
+  selectedQuality: VideoQualitySchema.optional(),
+  /** Player menu ladder — Auto plus rungs at/below Settings max and media height. */
+  availableQualities: z.array(VideoQualityOptionSchema).optional(),
 });
 export type PlaybackSource = z.infer<typeof PlaybackSourceSchema>;
 

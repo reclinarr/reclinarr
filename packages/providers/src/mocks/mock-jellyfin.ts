@@ -1,5 +1,5 @@
 import type { Media, MediaIdentity, PlaybackSource, ProviderHealth } from "@reclinarr/shared";
-import { resolvePreferredAction } from "@reclinarr/shared";
+import { availableVideoQualities, resolvePreferredAction } from "@reclinarr/shared";
 import type { LibraryProvider, PlaybackProvider, UserContext } from "../types.js";
 import { JELLYFIN_CAPABILITIES } from "../types.js";
 
@@ -194,6 +194,11 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
       startPositionSeconds?: number;
       audioStreamIndex?: number;
       preferredAudioLanguage?: string;
+      maxStreamingBitrate?: number;
+      maxHeight?: number | null;
+      videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      deviceProfile?: "web" | "ios" | "android";
     },
   ): Promise<PlaybackSource | null> {
     if (!identity.jellyfinItemId) return null;
@@ -217,6 +222,9 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
     const audioStreamIndex = audioTracks.some((track) => track.index === preferred)
       ? preferred
       : 1;
+    const sourceHeight = 1080;
+    const settingsMax = opts?.settingsMaxQuality ?? "auto";
+    const selectedQuality = opts?.videoQuality ?? "auto";
     return {
       provider: "jellyfin",
       delivery: {
@@ -252,6 +260,9 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
           url: "/api/playback/bazarr/subtitle/mock-it",
         },
       ],
+      sourceHeight,
+      selectedQuality,
+      availableQualities: availableVideoQualities({ sourceHeight, settingsMax }),
     };
   }
 
