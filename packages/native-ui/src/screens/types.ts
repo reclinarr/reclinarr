@@ -24,6 +24,8 @@ export type ScreenNav = {
   goBack?: () => void;
   openServer?: (opts?: { change?: boolean }) => void;
   resetToLogin?: () => void;
+  /** Who's Watching profile picker (after logout / at boot). */
+  resetToProfiles?: () => void;
   resetToMain?: () => void;
 };
 

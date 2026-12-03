@@ -10,7 +10,8 @@ import { createHash } from "node:crypto";
 
 const LoginBody = z.object({
   username: z.string().min(1),
-  password: z.string().min(1),
+  /** Empty when the Jellyfin user has no password (common for kids accounts). */
+  password: z.string(),
   deviceId: z.string().min(8),
   deviceName: z.string().min(1).default("Reclinarr Web"),
 });
@@ -40,7 +41,7 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       // Mock Jellyfin accepts any non-empty credentials so TV/mobile/web can
       // exercise playback chrome without a real backend (RECLINARR_USE_MOCKS).
       if (ctx.jellyfin instanceof MockJellyfinProvider) {
-        const mock = await ctx.jellyfin.authenticate();
+        const mock = await ctx.jellyfin.authenticate({ username: body.username });
         authResult = {
           userId: mock.userId,
           username: body.username || mock.username,
@@ -119,5 +120,18 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       },
       mocks: ctx.useMocks,
     };
+  });
+
+  /**
+   * Who's Watching tiles — Jellyfin public users (no session required).
+   * Empty when the provider cannot list users (non-Jellyfin / misconfigured).
+   */
+  app.get("/api/auth/profiles", async () => {
+    const list =
+      typeof (ctx.jellyfin as { listPublicUsers?: () => Promise<unknown> }).listPublicUsers ===
+      "function"
+        ? await (ctx.jellyfin as { listPublicUsers: () => Promise<unknown> }).listPublicUsers()
+        : [];
+    return { profiles: Array.isArray(list) ? list : [] };
   });
 }

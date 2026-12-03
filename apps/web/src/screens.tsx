@@ -5,6 +5,7 @@ import {
   HomeScreen as SharedHome,
   LiveScreen as SharedLive,
   LoginScreen as SharedLogin,
+  WhosWatchingScreen as SharedWhosWatching,
   RequestsScreen as SharedRequests,
   SearchScreen as SharedSearch,
   PlayerScreen as SharedPlayer,
@@ -163,6 +164,21 @@ export function DetailsScreen() {
     );
   }
   return <SharedDetails nav={nav} params={{ type: "movie", tmdbId: 0 }} appearance="web" layout={layout} />;
+}
+
+export function ProfilesScreen() {
+  const nav = useScreenNav();
+  return (
+    <SharedWhosWatching
+      nav={nav}
+      storage={storage}
+      deviceName="Reclinarr Web"
+      appearance="web"
+      ensureApi={ensureClient}
+      paddingTop={64}
+      paddingBottom={48}
+    />
+  );
 }
 
 export function LoginScreen() {
@@ -406,6 +422,23 @@ export function SettingsScreen({ username }: { username: string }) {
         <Text style={styles.h1}>Settings</Text>
         <Text style={styles.sectionTitle}>Account</Text>
         <Text style={styles.copy}>Signed in as {username}</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={[styles.btn, styles.signOut]}
+          onPress={async () => {
+            try {
+              await logout();
+            } catch {
+              /* ignore */
+            }
+            await clearSession();
+            await queryClient.cancelQueries();
+            queryClient.clear();
+            navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
+          }}
+        >
+          <Text style={styles.btnText}>Switch profile</Text>
+        </Pressable>
         <Text style={styles.sectionTitle}>Playback</Text>
         <PlaybackLanguageSettings />
         <PlaybackQualitySettings />
@@ -430,7 +463,7 @@ export function SettingsScreen({ username }: { username: string }) {
             await clearSession();
             await queryClient.cancelQueries();
             queryClient.clear();
-            navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+            navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
           }}
         >
           <Text style={styles.btnText}>Sign out</Text>

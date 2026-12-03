@@ -20,6 +20,7 @@ import {
 } from "./src/TabIcons";
 import { ServerScreen } from "./src/screens/ServerScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { ProfilesScreen } from "./src/screens/ProfilesScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { CatalogScreen } from "./src/screens/CatalogScreen";
 import { SearchScreen } from "./src/screens/SearchScreen";
@@ -63,7 +64,7 @@ function BootScreen() {
           void syncPreferences().catch((err) => console.error("[preferences] sync failed", err));
           if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Main" }] });
         } catch {
-          if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+          if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
         }
       } catch {
         if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Server" }] });
@@ -92,7 +93,7 @@ function withUser(Screen: (props: { username: string }) => JSX.Element) {
     useEffect(() => {
       // Only bounce the focused screen — a refetch 401 under Player must not wipe the stack.
       if (focused && session.isError && !session.data && !session.isFetching) {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     }, [focused, navigation, session.isError, session.data, session.isFetching]);
     useEffect(() => {
@@ -233,6 +234,7 @@ export function App() {
           >
             <Stack.Screen name="Boot" component={BootScreen} options={{ animation: "fade" }} />
             <Stack.Screen name="Server" component={ServerScreen} />
+            <Stack.Screen name="Profiles" component={ProfilesScreen} />
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Details" component={Details} />

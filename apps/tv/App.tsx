@@ -14,6 +14,7 @@ import { MainTabBar, MainTabContext } from "./src/components/Chrome";
 import { BootSkeleton } from "./src/components/Skeleton";
 import { ServerScreen } from "./src/screens/ServerScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { ProfilesScreen } from "./src/screens/ProfilesScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { CatalogScreen } from "./src/screens/CatalogScreen";
 import { SearchScreen } from "./src/screens/SearchScreen";
@@ -50,7 +51,7 @@ function BootScreen() {
         void syncTvInput().catch((err) => console.error("[tv-input] sync failed", err));
         navigation.reset({ index: 0, routes: [{ name: "Main" }] });
       } catch {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     })();
   }, [navigation]);
@@ -65,7 +66,7 @@ function withUser(Screen: (props: { username: string }) => JSX.Element) {
     const session = useQuery({ queryKey: ["me"], queryFn: () => me() });
     useEffect(() => {
       if (session.isError) {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     }, [navigation, session.isError]);
     const username = session.data?.user?.username ?? "";
@@ -147,6 +148,7 @@ export function App() {
         >
           <Stack.Screen name="Boot" component={BootScreen} />
           <Stack.Screen name="Server" component={ServerScreen} />
+          <Stack.Screen name="Profiles" component={ProfilesScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Main" component={MainTabs} />
           <Stack.Screen name="Search" component={Search} />

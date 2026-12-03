@@ -16,6 +16,7 @@ import {
   HomeScreen,
   LiveScreen,
   LoginScreen,
+  ProfilesScreen,
   MoviesScreen,
   PlayerScreen,
   SettingsScreen,
@@ -52,7 +53,7 @@ function BootScreen() {
         void syncPreferences().catch((err) => console.error("[preferences] sync failed", err));
         navigation.reset({ index: 0, routes: [{ name: "Home" }] });
       } catch {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     })();
   }, [navigation]);
@@ -67,7 +68,7 @@ function withUser(Screen: (props: { username: string }) => JSX.Element) {
     const session = useQuery({ queryKey: ["me"], queryFn: () => me() });
     useEffect(() => {
       if (session.isError) {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     }, [navigation, session.isError]);
     if (session.isLoading || session.isError) return <Loading />;
@@ -135,6 +136,7 @@ export function App() {
           }}
         >
           <Stack.Screen name="Boot" component={BootScreen} />
+          <Stack.Screen name="Profiles" component={ProfilesScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Setup" component={SetupWizard} />
           <Stack.Screen name="Home" component={Home} />

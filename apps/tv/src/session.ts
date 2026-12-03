@@ -36,3 +36,11 @@ export async function syncTvInput(): Promise<void> {
 export function attachClient(baseUrl: string): ReclinarrClient {
   return attach(AsyncStorage, baseUrl, appConfig.expo.version);
 }
+
+/** Re-attach after Metro reload / cold start so login sessions are stored. */
+export async function ensureClient(): Promise<string | null> {
+  const url = await loadServerUrl();
+  if (!url) return null;
+  attachClient(url);
+  return url;
+}

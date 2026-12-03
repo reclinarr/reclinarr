@@ -8,6 +8,7 @@ export {
   trackTelemetry,
   trackFeature,
   TELEMETRY_FEATURES,
+  listProfiles,
   login,
   logout,
   me,
