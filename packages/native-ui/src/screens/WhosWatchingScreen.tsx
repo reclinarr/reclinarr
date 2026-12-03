@@ -193,7 +193,7 @@ export function WhosWatchingScreen({
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.brand}>
-        <BrandLogo height={appearance === "web" ? 36 : 28} />
+        <BrandLogo size={appearance === "web" ? 36 : 28} />
       </View>
       <Text style={styles.heading} accessibilityRole="header">
         Who&apos;s watching?
