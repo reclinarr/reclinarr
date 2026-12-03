@@ -7,7 +7,11 @@ import { ScreenHeader } from "../components/ScreenHeader";
 import { clearSession } from "../session";
 import { colors } from "../theme";
 import type { Nav } from "../nav";
-import { AnalyticsConsentSettings, PlaybackLanguageSettings } from "@reclinarr/native-ui";
+import {
+  AnalyticsConsentSettings,
+  PlaybackLanguageSettings,
+  PlaybackQualitySettings,
+} from "@reclinarr/native-ui";
 
 export function ProfileScreen() {
   const navigation = useNavigation<Nav>();
@@ -37,6 +41,7 @@ export function ProfileScreen() {
         <Text style={styles.name}>{username || "Signed in"}</Text>
         <Text style={styles.copy}>Cache, requests, and playback languages.</Text>
         <PlaybackLanguageSettings />
+        <PlaybackQualitySettings />
         {session.data?.user.id ? <AnalyticsConsentSettings userId={session.data.user.id} /> : null}
         {session.data?.user.demo ? null : (
           <>

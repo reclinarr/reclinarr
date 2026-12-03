@@ -101,6 +101,7 @@ export const JellyfinPlaybackInfoSchema = z
           .object({
             Id: z.string(),
             Container: z.string().optional().nullable(),
+            Bitrate: z.number().optional().nullable(),
             SupportsDirectPlay: z.boolean().optional(),
             SupportsDirectStream: z.boolean().optional(),
             SupportsTranscoding: z.boolean().optional(),
@@ -115,6 +116,9 @@ export const JellyfinPlaybackInfoSchema = z
                     Type: z.string().optional(),
                     Codec: z.string().optional().nullable(),
                     Index: z.number().optional(),
+                    Width: z.number().optional().nullable(),
+                    Height: z.number().optional().nullable(),
+                    BitRate: z.number().optional().nullable(),
                     IsDefault: z.boolean().optional(),
                     IsExternal: z.boolean().optional(),
                     IsTextSubtitleStream: z.boolean().optional(),

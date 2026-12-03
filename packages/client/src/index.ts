@@ -97,6 +97,11 @@ export {
   loadAudioLanguagePrefSync,
   saveAudioLanguagePref,
 } from "./audio-pref.js";
+export {
+  loadVideoQualityPref,
+  loadVideoQualityPrefSync,
+  saveVideoQualityPref,
+} from "./quality-pref.js";
 export type {
   AdminServicesResponse,
   ServiceEdit,
@@ -112,6 +117,7 @@ export {
   DEVICE_ID_KEY,
   SUBTITLE_PREF_KEY,
   AUDIO_LANG_PREF_KEY,
+  QUALITY_PREF_KEY,
   BW_PROBE_CACHE_KEY,
 } from "./storage.js";
 export type { KeyValueStorage } from "./storage.js";
