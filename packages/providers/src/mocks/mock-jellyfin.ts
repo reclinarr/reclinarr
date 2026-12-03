@@ -260,6 +260,15 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
           url: "/api/playback/bazarr/subtitle/mock-it",
         },
       ],
+      // Episodes get Skip Intro / Skip Recap markers so mock mode can exercise the chrome.
+      ...(media.identity.mediaType === "episode"
+        ? {
+            skipMarkers: [
+              { kind: "recap" as const, startSeconds: 0, endSeconds: 8 },
+              { kind: "intro" as const, startSeconds: 8, endSeconds: 25 },
+            ],
+          }
+        : {}),
       sourceHeight,
       selectedQuality,
       availableQualities: availableVideoQualities({ sourceHeight, settingsMax }),

@@ -28,11 +28,13 @@ import {
   JellyfinAuthResultSchema,
   JellyfinItemSchema,
   JellyfinItemsResponseSchema,
+  JellyfinMediaSegmentsResponseSchema,
   JellyfinPlaybackInfoSchema,
   JellyfinSystemInfoSchema,
   JellyfinUserPolicySchema,
   type JellyfinItem,
 } from "./schemas.js";
+import { resolveSkipMarkers } from "./skip-markers.js";
 
 export interface JellyfinProviderOptions {
   baseUrl: string;
@@ -575,6 +577,7 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       sourceHeight,
       settingsMax,
     });
+    const skipMarkers = await this.loadSkipMarkers(userContext, itemId);
 
     return {
       provider: "jellyfin",
@@ -596,11 +599,56 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       ...(durationSeconds != null && durationSeconds > 0 ? { durationSeconds } : {}),
       audioTracks,
       subtitles,
+      ...(skipMarkers.length ? { skipMarkers } : {}),
       ...(sourceHeight != null ? { sourceHeight } : {}),
       ...(sourceBitrate != null ? { sourceBitrate } : {}),
       selectedQuality,
       availableQualities,
     };
+  }
+
+  /**
+   * Load Skip Intro / Skip Recap ranges from Jellyfin MediaSegments (preferred)
+   * or chapter markers (Intro Skipper / named chapters) when segments are absent.
+   */
+  private async loadSkipMarkers(
+    userContext: UserContext,
+    itemId: string,
+  ): Promise<ReturnType<typeof resolveSkipMarkers>> {
+    const http = this.httpFor(userContext);
+    let segments: Array<{ Type?: string | null; StartTicks?: number | null; EndTicks?: number | null }> =
+      [];
+    try {
+      // No schema on the wire call — 404 bodies and older array payloads vary.
+      const { data, status } = await http.request<unknown>(
+        "GET",
+        `/MediaSegments/${encodeURIComponent(itemId)}`,
+        { allowStatuses: [404] },
+      );
+      if (status !== 404) {
+        const parsed = JellyfinMediaSegmentsResponseSchema.safeParse(data);
+        if (parsed.success) segments = parsed.data.Items ?? [];
+        else if (Array.isArray(data)) segments = data as typeof segments;
+      }
+    } catch {
+      // Older servers / missing MediaSegments — fall through to chapters.
+    }
+
+    let chapters: JellyfinItem["Chapters"] = [];
+    try {
+      const { data } = await http.request("GET", `/Items/${encodeURIComponent(itemId)}`, {
+        query: {
+          userId: userContext.jellyfinUserId,
+          Fields: "Chapters",
+        },
+        schema: JellyfinItemSchema,
+      });
+      chapters = data.Chapters ?? [];
+    } catch {
+      chapters = [];
+    }
+
+    return resolveSkipMarkers({ segments, chapters });
   }
 
   async reportProgress(
