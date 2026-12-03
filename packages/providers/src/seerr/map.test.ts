@@ -100,8 +100,14 @@ describe("seerr map", () => {
       provider: "seerr",
       downloadProgress: { totalBytes: 1000, bytesLeft: 1000 },
     });
-    expect(idle.availability[0]?.downloadProgress).toBeUndefined();
-    expect(idle.availability[0]).toMatchObject({ mediaStatus: "PROCESSING", requestable: false });
+    expect(idle.availability[0]).toMatchObject({
+      provider: "seerr",
+      mediaStatus: "PROCESSING",
+      requestable: false,
+    });
+    expect(
+      idle.availability.find((a) => a.provider === "seerr")?.downloadProgress,
+    ).toBeUndefined();
   });
 
   it("does not mark every episode Almost-ready for a partially available season", () => {
@@ -113,10 +119,13 @@ describe("seerr map", () => {
       [],
     );
     expect(media.availability[0]).toMatchObject({
+      provider: "seerr",
       mediaStatus: "PROCESSING",
       requestable: false,
     });
-    expect(media.availability[0]?.downloadProgress).toBeUndefined();
+    expect(
+      media.availability.find((a) => a.provider === "seerr")?.downloadProgress,
+    ).toBeUndefined();
   });
 
   it("marks episodes Almost-ready when the whole season is AVAILABLE", () => {
