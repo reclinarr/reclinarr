@@ -115,7 +115,6 @@ export function usePreferredFocusOnce(want: boolean): {
   const ref = useRef<ViewInstance | null>(null);
   const landedAt = useRef(0);
   const reclaims = useRef(0);
-  const dbgId = useRef(Math.random().toString(36).slice(2, 6)).current;
   trackRemoteKeys();
   // Treat a suppressed claim as spent so it can't fire once suppression lifts.
   useEffect(() => {
@@ -128,7 +127,6 @@ export function usePreferredFocusOnce(want: boolean): {
       if (lastRemoteKeyAt >= armedAt) return;
       const view = ref.current as TvFocusableView | null;
       if (!view?.requestTVFocus) return;
-      console.log("[dbg-focus]", dbgId, Date.now() % 100000, "fallback request");
       view.requestTVFocus();
       setReclaimed(true);
     }, PREFERRED_FOCUS_FALLBACK_MS);
@@ -139,14 +137,12 @@ export function usePreferredFocusOnce(want: boolean): {
     reclaimed,
     ref,
     onFocus: () => {
-      console.log("[dbg-focus]", dbgId, Date.now() % 100000, "focus", want, landed);
       setReclaimed(false);
       if (!want || landed) return;
       landedAt.current = Date.now();
       setLanded(true);
     },
     onBlur: () => {
-      console.log("[dbg-focus]", dbgId, Date.now() % 100000, "blur", landedAt.current ? Date.now() - landedAt.current : null);
       setReclaimed(false);
       const since = landedAt.current;
       if (!since) return;
@@ -165,7 +161,6 @@ export function usePreferredFocusOnce(want: boolean): {
         const view = ref.current as TvFocusableView | null;
         if (!view?.requestTVFocus) return;
         reclaims.current += 1;
-        console.log("[dbg-focus]", dbgId, Date.now() % 100000, "reclaim");
         view.requestTVFocus();
         setReclaimed(true);
       }, REMOTE_KEY_LAG_MS);

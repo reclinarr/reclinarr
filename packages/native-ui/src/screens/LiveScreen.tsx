@@ -31,6 +31,7 @@ import {
   trackFeature,
 } from "@reclinarr/client";
 import { Artwork } from "../Artwork.js";
+import { Button } from "../Button.js";
 import { isTvFocused, tvFocusHighlight } from "../focus.js";
 import { ChannelListSkeleton } from "../Skeleton.js";
 import { colors } from "../theme.js";
@@ -302,6 +303,8 @@ export function LiveScreen({
 
   const searchBox = (
     <Pressable
+      accessibilityRole="search"
+      accessibilityLabel="Search channels"
       onPress={() => searchInputRef.current?.focus()}
       onFocus={tv ? () => setSearchFocused(true) : undefined}
       onBlur={tv ? () => setSearchFocused(false) : undefined}
@@ -317,6 +320,7 @@ export function LiveScreen({
           tv && styles.searchTv,
           tv && searchFocused && styles.searchFocused,
         ]}
+        accessibilityLabel="Search channels"
         focusable={!tv}
         showSoftInputOnFocus
         onFocus={tv ? () => setSearchFocused(true) : undefined}
@@ -333,13 +337,20 @@ export function LiveScreen({
   const status = (
     <>
       {channels.isError ? (
-        <Text style={styles.error}>{(channels.error as Error).message}</Text>
+        <View style={{ gap: 10, marginBottom: 8, paddingLeft: 16 }}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {(channels.error as Error).message}
+          </Text>
+          <Button label="Try again" showFocusRing={tv} onPress={() => void channels.refetch()} />
+        </View>
       ) : null}
       {playMutation.isPending ? (
         <Text style={styles.starting}>Starting live stream…</Text>
       ) : null}
       {playMutation.isError ? (
-        <Text style={styles.error}>{(playMutation.error as Error).message}</Text>
+        <Text accessibilityRole="alert" style={styles.error}>
+          {(playMutation.error as Error).message}
+        </Text>
       ) : null}
     </>
   );

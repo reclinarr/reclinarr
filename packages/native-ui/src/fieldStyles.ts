@@ -11,11 +11,12 @@ export const fieldStyles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: Platform.OS === "web" ? 0 : 12,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
     marginBottom: 12,
     textAlignVertical: "center",
     ...(Platform.OS === "web"
       ? ({
-          outlineStyle: "none",
           lineHeight: 20,
         } as object)
       : null),

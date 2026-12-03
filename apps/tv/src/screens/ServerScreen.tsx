@@ -39,14 +39,20 @@ export function ServerScreen() {
         style={styles.input}
         value={url}
         onChangeText={setUrl}
+        accessibilityLabel="Server address"
         placeholder="https://reclinarr.example.com"
         placeholderTextColor={colors.muted}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Focusable label={busy ? "Connecting…" : "Continue"} onPress={() => void connect()} hasTVPreferredFocus />
+      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      <Focusable
+        label={busy ? "Connecting…" : "Continue"}
+        disabled={busy}
+        onPress={() => void connect()}
+        hasTVPreferredFocus
+      />
     </View>
   );
 }

@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getClient,
@@ -39,7 +39,9 @@ export function LoginScreen({
   const qc = useQueryClient();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [serverUrl, setServerUrl] = useState<string | null>(null);
+  const passwordRef = useRef<TextInput>(null);
 
   useEffect(() => {
     void (async () => {
@@ -109,75 +111,139 @@ export function LoginScreen({
             ),
           ]}
         />
-        <BrandLogo size={40} style={{ position: "absolute", top: 28, left: 48 }} />
-        <View style={styles.webForm}>
-          <Text style={styles.webTitle}>Sign In</Text>
-          <Text style={styles.webCopy}>Your media. One stream. Use your Jellyfin account.</Text>
-          {mutation.isError ? <Text style={styles.error}>{(mutation.error as Error).message}</Text> : null}
-          <TextInput
-            style={[fieldStyles.input, styles.webInput]}
-            value={username}
-            onChangeText={setUsername}
-            placeholder="Email or username"
-            placeholderTextColor="#8c8c8c"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-            returnKeyType="go"
-            onSubmitEditing={signIn}
-          />
-          <TextInput
-            style={[fieldStyles.input, styles.webInput]}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Password"
-            placeholderTextColor="#8c8c8c"
-            secureTextEntry
-            returnKeyType="go"
-            onSubmitEditing={signIn}
-          />
-          <Button
-            label={mutation.isPending ? "Signing in…" : "Sign In"}
-            variant="accent"
-            style={styles.action}
-            onPress={signIn}
-            disabled={mutation.isPending}
-          />
-        </View>
+        <ScrollView
+          style={styles.webScroll}
+          contentContainerStyle={styles.webScrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.webForm}>
+            <BrandLogo size={38} style={styles.webLogo} />
+            <Text style={styles.webTitle} accessibilityRole="header">Sign In</Text>
+            <Text style={styles.webCopy}>Your media. One stream. Use your Jellyfin account.</Text>
+            {mutation.isError ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {(mutation.error as Error).message}
+              </Text>
+            ) : null}
+            <Text style={styles.fieldLabel}>Username</Text>
+            <TextInput
+              style={[fieldStyles.input, styles.webInput]}
+              value={username}
+              onChangeText={setUsername}
+              placeholder="Email or username"
+              placeholderTextColor="#9a9a9a"
+              accessibilityLabel="Username"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              textContentType="username"
+              autoFocus
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+            <Text style={styles.fieldLabel}>Password</Text>
+            <View style={styles.passwordWrap}>
+              <TextInput
+                ref={passwordRef}
+                style={[fieldStyles.input, styles.webInput, styles.passwordInput]}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Password"
+                placeholderTextColor="#9a9a9a"
+                accessibilityLabel="Password"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="current-password"
+                textContentType="password"
+                secureTextEntry={!showPassword}
+                returnKeyType="go"
+                onSubmitEditing={signIn}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                onPress={() => setShowPassword((v) => !v)}
+                style={({ pressed }) => [styles.showBtn, pressed && { opacity: 0.75 }]}
+              >
+                <Text style={styles.showBtnText}>{showPassword ? "Hide" : "Show"}</Text>
+              </Pressable>
+            </View>
+            <Button
+              label={mutation.isPending ? "Signing in…" : "Sign In"}
+              variant="accent"
+              style={styles.action}
+              onPress={signIn}
+              disabled={mutation.isPending}
+            />
+          </View>
+        </ScrollView>
       </View>
     );
     return <>{wrapper ? wrapper(webBody) : webBody}</>;
   }
 
   const body = (
-    <View style={[styles.page, { paddingTop, paddingBottom }]}>
+    <ScrollView
+      style={styles.nativeScroll}
+      contentContainerStyle={[styles.page, { paddingTop, paddingBottom }]}
+      keyboardShouldPersistTaps="handled"
+    >
       <BrandLogo size={36} style={{ marginBottom: 20 }} />
-      <Text style={styles.title}>Sign In</Text>
+      <Text style={styles.title} accessibilityRole="header">Sign In</Text>
       <Text style={styles.copy}>Your media. One stream. Use your Jellyfin account.</Text>
       {serverUrl ? <Text style={styles.serverHint}>API: {serverUrl}</Text> : null}
-      {mutation.isError ? <Text style={styles.error}>{(mutation.error as Error).message}</Text> : null}
+      {mutation.isError ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {(mutation.error as Error).message}
+        </Text>
+      ) : null}
+      <Text style={styles.fieldLabel}>Username</Text>
       <TextInput
         style={fieldStyles.input}
         value={username}
         onChangeText={setUsername}
         placeholder="Username"
         placeholderTextColor={colors.muted}
+        accessibilityLabel="Username"
         autoCapitalize="none"
         autoCorrect={false}
+        autoComplete="username"
+        textContentType="username"
         autoFocus
+        returnKeyType="next"
+        onSubmitEditing={() => passwordRef.current?.focus()}
       />
-      <TextInput
-        style={fieldStyles.input}
-        value={password}
-        onChangeText={setPassword}
-        placeholder="Password"
-        placeholderTextColor={colors.muted}
-        secureTextEntry
-      />
+      <Text style={styles.fieldLabel}>Password</Text>
+      <View style={styles.passwordWrap}>
+        <TextInput
+          ref={passwordRef}
+          style={[fieldStyles.input, styles.passwordInput]}
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Password"
+          placeholderTextColor={colors.muted}
+          accessibilityLabel="Password"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="current-password"
+          textContentType="password"
+          secureTextEntry={!showPassword}
+          returnKeyType="go"
+          onSubmitEditing={signIn}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+          onPress={() => setShowPassword((v) => !v)}
+          style={({ pressed }) => [styles.showBtn, pressed && { opacity: 0.75 }]}
+        >
+          <Text style={styles.showBtnText}>{showPassword ? "Hide" : "Show"}</Text>
+        </Pressable>
+      </View>
       <Button
         label={mutation.isPending ? "Signing in…" : "Sign In"}
         style={styles.action}
-        onPress={() => mutation.mutate()}
+        onPress={signIn}
         disabled={mutation.isPending}
       />
       <View style={{ height: 12 }} />
@@ -187,7 +253,7 @@ export function LoginScreen({
         style={styles.action}
         onPress={() => nav.openServer?.({ change: true })}
       />
-    </View>
+    </ScrollView>
   );
 
   return <>{wrapper ? wrapper(body) : body}</>;
@@ -196,8 +262,9 @@ export function LoginScreen({
 export const loginKeyboardBehavior = Platform.OS === "ios" ? ("padding" as const) : undefined;
 
 const styles = StyleSheet.create({
+  nativeScroll: { flex: 1, backgroundColor: colors.bg },
   page: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: colors.bg,
     paddingHorizontal: 24,
     justifyContent: "center",
@@ -205,10 +272,33 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 26, fontWeight: "700", marginBottom: 10 },
   copy: { color: colors.muted, fontSize: 15, marginBottom: 12, lineHeight: 21 },
   serverHint: { color: colors.muted, fontSize: 12, marginBottom: 16, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace" },
+  fieldLabel: { color: "#d4d4d4", fontSize: 13, fontWeight: "600", marginBottom: 6 },
+  passwordWrap: { position: "relative", justifyContent: "center", marginBottom: 16 },
+  passwordInput: { marginBottom: 0, paddingRight: 68 },
+  showBtn: {
+    position: "absolute",
+    right: 4,
+    top: 2,
+    height: 44,
+    minWidth: 56,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 6,
+  },
+  showBtnText: { color: "#d4d4d4", fontSize: 13, fontWeight: "600" },
   action: { alignSelf: "stretch" },
   error: { color: colors.danger, marginBottom: 12, fontSize: 14 },
-  webPage: { flex: 1, backgroundColor: "#141414", justifyContent: "center", alignItems: "center" },
-  webForm: { width: "100%", maxWidth: 450, paddingHorizontal: 24, zIndex: 1 },
+  webPage: { flex: 1, backgroundColor: "#141414" },
+  webScroll: { flex: 1, zIndex: 1 },
+  webScrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 32,
+  },
+  webLogo: { marginBottom: 28 },
+  webForm: { width: "100%", maxWidth: 450, paddingHorizontal: 24 },
   webTitle: { color: "#fff", fontSize: 32, fontWeight: "700", marginBottom: 12 },
   webCopy: { color: "#b3b3b3", fontSize: 16, lineHeight: 22, marginBottom: 24 },
   webInput: { backgroundColor: "#333", borderRadius: 4, marginBottom: 16 },

@@ -234,25 +234,56 @@ export function SetupWizard() {
               shareMetrics={shareMetrics}
               onShareMetricsChange={setShareMetrics}
             />
-            {notice ? <Text style={notice.tone === "ok" ? styles.ok : styles.bad}>{notice.text}</Text> : null}
+            {notice ? (
+              <Text
+                accessibilityRole={notice.tone === "bad" ? "alert" : "text"}
+                style={notice.tone === "ok" ? styles.ok : styles.bad}
+              >
+                {notice.text}
+              </Text>
+            ) : null}
             <View style={styles.actions}>
               {stepIndex > 0 ? (
-                <Pressable accessibilityRole="button" onPress={() => go(stepIndex - 1)} disabled={busy} style={[styles.secondary, busy && styles.disabled]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy }}
+                  onPress={() => go(stepIndex - 1)}
+                  disabled={busy}
+                  style={[styles.secondary, busy && styles.disabled]}
+                >
                   <Text style={styles.secondaryText}>Back</Text>
                 </Pressable>
               ) : <View />}
               <View style={styles.actionGroup}>
                 {step.skippable ? (
-                  <Pressable accessibilityRole="button" onPress={skip} disabled={busy} style={[styles.secondary, busy && styles.disabled]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy }}
+                    onPress={skip}
+                    disabled={busy}
+                    style={[styles.secondary, busy && styles.disabled]}
+                  >
                     <Text style={styles.secondaryText}>Skip</Text>
                   </Pressable>
                 ) : null}
                 {step.id !== "review" ? (
-                  <Pressable accessibilityRole="button" onPress={() => void test()} disabled={busy} style={[styles.secondary, busy && styles.disabled]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy }}
+                    onPress={() => void test()}
+                    disabled={busy}
+                    style={[styles.secondary, busy && styles.disabled]}
+                  >
                     <Text style={styles.secondaryText}>{busy ? "Testing…" : "Test"}</Text>
                   </Pressable>
                 ) : null}
-                <Pressable accessibilityRole="button" onPress={() => void continueStep()} disabled={busy} style={[styles.primary, busy && styles.disabled]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy }}
+                  onPress={() => void continueStep()}
+                  disabled={busy}
+                  style={[styles.primary, busy && styles.disabled]}
+                >
                   <Text style={styles.primaryText}>{step.id === "review" ? (busy ? "Saving…" : "Save setup") : "Continue"}</Text>
                 </Pressable>
               </View>
@@ -359,8 +390,9 @@ function Field({
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        accessibilityLabel={label}
         placeholder={placeholder}
-        placeholderTextColor="#777"
+        placeholderTextColor="#999"
         secureTextEntry={secret}
         autoCapitalize="none"
         autoCorrect={false}
@@ -530,9 +562,9 @@ const styles = StyleSheet.create({
   bad: { color: "#ffb4a8", lineHeight: 21 },
   actions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" },
   actionGroup: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
-  primary: { backgroundColor: "#d72130", borderRadius: 8, paddingHorizontal: 18, paddingVertical: 14 },
+  primary: { backgroundColor: "#d72130", borderRadius: 8, paddingHorizontal: 18, paddingVertical: 14, minHeight: 44, justifyContent: "center" },
   primaryText: { color: "white", fontWeight: "700" },
-  secondary: { borderRadius: 8, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1, borderColor: "#333" },
+  secondary: { borderRadius: 8, paddingHorizontal: 16, paddingVertical: 14, minHeight: 44, justifyContent: "center", borderWidth: 1, borderColor: "#333" },
   secondaryText: { color: "white", fontWeight: "600" },
   disabled: { opacity: 0.45 },
   review: { gap: 10 },

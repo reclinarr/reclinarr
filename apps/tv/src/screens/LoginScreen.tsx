@@ -37,11 +37,16 @@ export function LoginScreen() {
       <BrandLogo size={38} style={{ marginBottom: 24 }} />
       <Text style={styles.title}>Sign In</Text>
       <Text style={styles.copy}>Your media. One stream. Use your Jellyfin account.</Text>
-      {mutation.isError ? <Text style={styles.error}>{(mutation.error as Error).message}</Text> : null}
+      {mutation.isError ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {(mutation.error as Error).message}
+        </Text>
+      ) : null}
       <TvTextInput
         style={styles.input}
         value={username}
         onChangeText={setUsername}
+        accessibilityLabel="Username"
         placeholder="Username"
         placeholderTextColor={colors.muted}
         autoCapitalize="none"
@@ -52,12 +57,14 @@ export function LoginScreen() {
         style={styles.input}
         value={password}
         onChangeText={setPassword}
+        accessibilityLabel="Password"
         placeholder="Password"
         placeholderTextColor={colors.muted}
         secureTextEntry
       />
       <Focusable
         label={mutation.isPending ? "Signing in…" : "Sign In"}
+        disabled={mutation.isPending}
         onPress={() => mutation.mutate()}
       />
       <Focusable label="Change server" onPress={() => navigation.navigate("Server", { change: true })} />

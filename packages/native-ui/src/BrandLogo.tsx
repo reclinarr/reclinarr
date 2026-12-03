@@ -30,7 +30,12 @@ export function BrandLogo({
         <Path d={MARK} fill={`url(#${gradientId})`} fillRule="evenodd" />
       </Svg>
       {markOnly ? null : (
-        <Text accessible={false} style={[styles.wordmark, { fontSize: size * 0.95 }]}>
+        <Text
+          accessible={false}
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.wordmark, { fontSize: size * 0.95 }]}
+        >
           eclina<Text style={styles.suffix}>rr</Text>
         </Text>
       )}

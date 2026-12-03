@@ -17,23 +17,30 @@ export function Focusable({
   children,
   hasTVPreferredFocus,
   focusable,
+  disabled,
   ...rest
 }: PressableProps & { label?: string; focusedStyle?: StyleProp<ViewStyle> }) {
   const focusAllowed = useTvFocusAllowed();
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
       {...rest}
-      focusable={focusAllowed && focusable !== false}
-      hasTVPreferredFocus={focusAllowed ? hasTVPreferredFocus : undefined}
+      focusable={focusAllowed && focusable !== false && !disabled}
+      hasTVPreferredFocus={focusAllowed && !disabled ? hasTVPreferredFocus : undefined}
       style={(state) => [
         styles.base,
+        disabled ? styles.disabled : null,
         typeof style === "function" ? style(state) : style,
-        isTvFocused(state) ? [tvFocusFill, focusedStyle] : null,
+        !disabled && isTvFocused(state) ? [tvFocusFill, focusedStyle] : null,
       ]}
     >
       {children ??
         ((state) => (
-          <Text style={[styles.label, isTvFocused(state) ? styles.labelFocused : null]}>{label}</Text>
+          <Text style={[styles.label, !disabled && isTvFocused(state) ? styles.labelFocused : null]}>
+            {label}
+          </Text>
         ))}
     </Pressable>
   );
@@ -43,9 +50,14 @@ const styles = StyleSheet.create({
   base: {
     paddingHorizontal: 18,
     paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 4,
     borderWidth: 2,
     borderColor: "transparent",
+  },
+  disabled: {
+    opacity: 0.45,
   },
   label: {
     color: colors.text,

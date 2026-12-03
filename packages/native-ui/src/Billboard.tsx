@@ -57,8 +57,9 @@ export function Billboard({
   const inProgress = action.kind === "requested" || action.kind === "downloading";
   const download = useTitleDownload(playable ? requestFlow.media : null);
   const tv = focusMode === "tv";
+  const compact = !tv && (layout.width ?? 1024) < 720;
   const initialFocus = usePreferredFocusOnce(focusAllowed && tv && preferFocus);
-  const titleSize = tv ? (inset ? 40 : 48) : inset ? 42 : 52;
+  const titleSize = tv ? (inset ? 40 : 48) : compact ? (inset ? 28 : 34) : inset ? 42 : 52;
   const detailType =
     media.identity.mediaType === "movie" || media.identity.mediaType === "tv"
       ? media.identity.mediaType
@@ -79,7 +80,11 @@ export function Billboard({
   const youtubeKey =
     media.metadata.trailerYoutubeKey ??
     detailsQuery.data?.media.metadata.trailerYoutubeKey;
-  const canPreview = Platform.OS === "web" && Boolean(youtubeKey) && !tv;
+  const reducedMotion =
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const canPreview = Platform.OS === "web" && Boolean(youtubeKey) && !tv && !reducedMotion;
   const [trailerOn, setTrailerOn] = useState(false);
   const [muted, setMuted] = useState(true);
 
@@ -103,11 +108,17 @@ export function Billboard({
         inset
           ? {
               marginHorizontal: layout.pageX,
-              height: Math.round(layout.heroH * 0.92),
+              minHeight: Math.round(layout.heroH * 0.92),
               borderRadius: 16,
               marginBottom: 22,
             }
-          : { height: layout.heroH, marginBottom: -56 },
+          : compact
+            ? {
+                minHeight: Math.max(layout.heroH, 360),
+                paddingTop: (layout.headerH ?? 56) + 24,
+                marginBottom: 12,
+              }
+            : { height: layout.heroH, marginBottom: -56 },
       ]}
     >
       <Artwork url={art} maxWidth={1600} style={styles.image} />
@@ -132,16 +143,22 @@ export function Billboard({
       ) : null}
       <Shade kind="billboard-vertical" />
       <Shade kind="billboard-left" />
-      <View style={[styles.copy, { paddingHorizontal: inset ? 36 : layout.pageX }]}>
+      <View
+        style={[
+          styles.copy,
+          compact && styles.copyCompact,
+          { paddingHorizontal: inset ? (compact ? 20 : 36) : layout.pageX },
+        ]}
+      >
         <Text
-          style={[styles.title, { fontSize: titleSize, lineHeight: titleSize + 2 }, inset ? styles.titleInset : null]}
+          style={[styles.title, { fontSize: titleSize, lineHeight: titleSize + 4 }, inset ? styles.titleInset : null]}
           numberOfLines={2}
         >
           {media.metadata.title}
         </Text>
         <Text style={styles.meta}>{metaLine(media)}</Text>
         {media.metadata.overview ? (
-          <Text style={styles.overview} numberOfLines={tv ? 2 : 3}>
+          <Text style={styles.overview} numberOfLines={tv || compact ? 2 : 3}>
             {media.metadata.overview}
           </Text>
         ) : null}
@@ -193,14 +210,26 @@ export function Billboard({
             onFocus={onFocusActions}
           />
           {canPreview && trailerOn ? (
-            <Pressable
-              onPress={() => setMuted((m) => !m)}
-              focusable={focusAllowed}
-              style={styles.muteBtn}
-              accessibilityLabel={muted ? "Unmute trailer" : "Mute trailer"}
-            >
-              <Text style={styles.muteText}>{muted ? "Sound" : "Mute"}</Text>
-            </Pressable>
+            <>
+              <Pressable
+                onPress={() => setMuted((m) => !m)}
+                focusable={focusAllowed}
+                accessibilityRole="button"
+                accessibilityLabel={muted ? "Unmute trailer" : "Mute trailer"}
+                style={({ pressed }) => [styles.muteBtn, pressed && { opacity: 0.8 }]}
+              >
+                <Text style={styles.muteText}>{muted ? "Sound" : "Mute"}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setTrailerOn(false)}
+                focusable={focusAllowed}
+                accessibilityRole="button"
+                accessibilityLabel="Stop background trailer"
+                style={({ pressed }) => [styles.muteBtn, pressed && { opacity: 0.8 }]}
+              >
+                <Text style={styles.muteText}>Stop trailer</Text>
+              </Pressable>
+            </>
           ) : null}
         </View>
       </View>
@@ -221,6 +250,7 @@ const styles = StyleSheet.create({
     pointerEvents: "none",
   },
   copy: { paddingBottom: 64, maxWidth: 640, zIndex: 2 },
+  copyCompact: { paddingBottom: 24 },
   title: {
     color: "#fff",
     fontWeight: "800",
@@ -248,9 +278,9 @@ const styles = StyleSheet.create({
   error: { color: "#ff6b6b", marginTop: 8, fontSize: 14 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16, alignItems: "center" },
   muteBtn: {
-    height: 40,
+    minHeight: 44,
     paddingHorizontal: 14,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1.5,
     borderColor: "rgba(255,255,255,0.7)",
     alignItems: "center",

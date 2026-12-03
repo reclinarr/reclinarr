@@ -42,6 +42,8 @@ export function RequestsScreen({
           <Pressable
             key={item.id}
             ref={(view) => { rows.current[item.id] = view; }}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.title}${item.year ? ` (${item.year})` : ""}, ${item.status}`}
             onFocus={() => { if (tv) measureAndScrollIntoView(rows.current[item.id], scroll, offset, height); }}
             onPress={() => {
               if (item.tmdbId != null) {
@@ -64,10 +66,35 @@ export function RequestsScreen({
             </Text>
           </Pressable>
         ))}
-        <View style={{ flexDirection: "row", gap: 12, marginTop: 16 }}>
-          {page > 0 ? <Button label="Previous" showFocusRing={tv} onPress={() => { setPage(page - 1); scroll.current?.scrollTo({ y: 0 }); }} /> : null}
-          {(query.data?.total ?? 0) > (page + 1) * pageSize ? <Button label="Next" showFocusRing={tv} onPress={() => { setPage(page + 1); scroll.current?.scrollTo({ y: 0 }); }} /> : null}
-        </View>
+        {(query.data?.total ?? 0) > pageSize ? (
+          <View style={styles.pager}>
+            <Button
+              label="Previous"
+              variant="ghost"
+              disabled={page <= 0}
+              style={page <= 0 ? styles.disabledBtn : undefined}
+              showFocusRing={tv}
+              onPress={() => {
+                setPage(Math.max(0, page - 1));
+                scroll.current?.scrollTo({ y: 0 });
+              }}
+            />
+            <Text style={styles.pageLabel}>
+              {page + 1} / {Math.max(1, Math.ceil((query.data?.total ?? 0) / pageSize))}
+            </Text>
+            <Button
+              label="Next"
+              variant="ghost"
+              disabled={(query.data?.total ?? 0) <= (page + 1) * pageSize}
+              style={(query.data?.total ?? 0) <= (page + 1) * pageSize ? styles.disabledBtn : undefined}
+              showFocusRing={tv}
+              onPress={() => {
+                setPage(page + 1);
+                scroll.current?.scrollTo({ y: 0 });
+              }}
+            />
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -89,4 +116,7 @@ const styles = StyleSheet.create({
   rowPressed: { backgroundColor: colors.bg1 },
   title: { color: colors.text, fontSize: 16, fontWeight: "600" },
   meta: { color: colors.muted, marginTop: 4, fontSize: 13 },
+  pager: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 16 },
+  pageLabel: { color: colors.text, fontSize: 15 },
+  disabledBtn: { opacity: 0.45 },
 });
