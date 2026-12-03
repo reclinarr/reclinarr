@@ -9,8 +9,15 @@ import {
   type ScrollViewInstance,
   type ViewInstance,
 } from "react-native";
-import { useQuery } from "@tanstack/react-query";
-import { actionLabel, canPlayMedia, formatRuntime, home } from "@reclinarr/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  actionLabel,
+  canPlayMedia,
+  formatRuntime,
+  home,
+  removeFromContinueWatching,
+} from "@reclinarr/client";
+import type { Media } from "@reclinarr/shared";
 import { Artwork } from "../Artwork.js";
 import { Billboard } from "../Billboard.js";
 import { Button } from "../Button.js";
@@ -33,8 +40,68 @@ export function HomeScreen({
   appearance = "native",
   onScrollOffset,
 }: ScreenChromeProps) {
+  const qc = useQueryClient();
   const homeQuery = useQuery({ queryKey: ["home"], queryFn: () => home() });
   const { playMedia, bufferStatus } = usePlayMedia(nav);
+  const removeContinue = useMutation({
+    mutationFn: (media: Media) =>
+      removeFromContinueWatching({
+        ...media.identity,
+        title: media.metadata.title,
+        posterUrl: media.metadata.posterUrl,
+      }),
+    onMutate: async (media) => {
+      await qc.cancelQueries({ queryKey: ["home"] });
+      const previous = qc.getQueryData<{ rows: Array<{ id: string; items: Media[] }> }>(["home"]);
+      if (previous) {
+        const sameContinueCard = (item: Media) => {
+          if (item === media) return true;
+          if (
+            item.identity.jellyfinItemId &&
+            media.identity.jellyfinItemId &&
+            item.identity.jellyfinItemId === media.identity.jellyfinItemId
+          ) {
+            return true;
+          }
+          const seriesLike =
+            (item.identity.mediaType === "episode" || item.identity.mediaType === "tv") &&
+            (media.identity.mediaType === "episode" || media.identity.mediaType === "tv");
+          if (
+            seriesLike &&
+            item.identity.tmdbId != null &&
+            media.identity.tmdbId != null &&
+            item.identity.tmdbId === media.identity.tmdbId
+          ) {
+            return true;
+          }
+          return (
+            item.identity.mediaType === "movie" &&
+            media.identity.mediaType === "movie" &&
+            item.identity.tmdbId != null &&
+            media.identity.tmdbId != null &&
+            item.identity.tmdbId === media.identity.tmdbId
+          );
+        };
+        qc.setQueryData(["home"], {
+          ...previous,
+          rows: previous.rows
+            .map((row) =>
+              row.id !== "continue"
+                ? row
+                : { ...row, items: row.items.filter((item) => !sameContinueCard(item)) },
+            )
+            .filter((row) => row.items.length > 0),
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _media, ctx) => {
+      if (ctx?.previous) qc.setQueryData(["home"], ctx.previous);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["home"] });
+    },
+  });
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
   const railRefs = useRef<Record<string, ViewInstance | null>>({});
@@ -164,6 +231,13 @@ export function HomeScreen({
               rememberRailFocus("home", { rowId: row.id, index });
               playMedia.mutate(media);
             }}
+            onRemoveFromContinueWatching={
+              row.id === "continue"
+                ? (media) => {
+                    removeContinue.mutate(media);
+                  }
+                : undefined
+            }
             onFocusCard={tv ? () => onRailCardFocus(row.id) : undefined}
             preferFirst={tv && rowIndex === 0 && !featured && !restore}
             preferIndex={restore?.rowId === row.id ? restore.index : undefined}

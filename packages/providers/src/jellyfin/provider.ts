@@ -674,6 +674,35 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
     }
   }
 
+  /**
+   * Best-effort hide from Jellyfin Continue Watching without wiping progress.
+   * Tries Emby-compatible HideFromResume, then newer ResumeOverride; ignores
+   * servers that lack both. Reclinarr still persists its own CW denylist.
+   */
+  async hideFromContinueWatching(userContext: UserContext, itemId: string): Promise<boolean> {
+    const http = this.httpFor(userContext);
+    const userId = encodeURIComponent(userContext.jellyfinUserId);
+    const id = encodeURIComponent(itemId);
+    try {
+      await http.request("POST", `/Users/${userId}/Items/${id}/HideFromResume`, {
+        query: { Hide: true },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      /* try newer override route */
+    }
+    try {
+      await http.request("POST", `/UserItems/${id}/ResumeOverride`, {
+        query: { userId: userContext.jellyfinUserId },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Trigger a full library scan (admin/user depending on Jellyfin permissions). */
   async refreshLibrary(userContext: UserContext): Promise<void> {
     await this.httpFor(userContext).request("POST", "/Library/Refresh", {
