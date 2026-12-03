@@ -4,7 +4,16 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { logout, searchMedia } from "@reclinarr/client";
-import { AccentFill, Artwork, BrandLogo, colors, openMedia, useIsDemoUser, webGradient } from "@reclinarr/native-ui";
+import {
+  AccentFill,
+  Artwork,
+  BrandLogo,
+  colors,
+  NotificationsBell,
+  openMedia,
+  useIsDemoUser,
+  webGradient,
+} from "@reclinarr/native-ui";
 import type { RootStackParamList } from "../nav";
 import { useWebLayout } from "../layout";
 import { clearSession } from "../session";
@@ -255,6 +264,15 @@ export function WebChrome({
               </>
             ) : null}
           </View>
+          {demo ? null : (
+            <NotificationsBell
+              nav={{
+                openDetails: ({ type, tmdbId }) => {
+                  navigation.navigate("Details", { type, tmdbId });
+                },
+              }}
+            />
+          )}
           <View>
             <Pressable
               accessibilityRole="button"

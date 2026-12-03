@@ -4,6 +4,7 @@ import {
   actionLabel,
   canPlayMedia,
   cardBadge,
+  isUpcomingMedia,
   primaryAction,
   requestProgressLabel,
 } from "./media.js";
@@ -53,6 +54,27 @@ describe("media actions", () => {
     expect(canPlayMedia(media("REQUEST"))).toBe(false);
     expect(canPlayMedia(media("NONE"))).toBe(false);
     expect(canPlayMedia(media("PLAY_IPTV"))).toBe(true);
+  });
+
+  it("uses Remind Me labels for future-dated titles", () => {
+    const upcoming: Media = {
+      identity: { mediaType: "movie", tmdbId: 9 },
+      metadata: { title: "Future", releaseDate: "2099-01-01" },
+      availability: [{ provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" }],
+      preferredAction: "REQUEST",
+    };
+    expect(isUpcomingMedia(upcoming)).toBe(true);
+    expect(primaryAction(upcoming)).toMatchObject({ kind: "request", label: "Remind Me" });
+    expect(cardBadge(upcoming)).toBe("Remind Me");
+    expect(
+      primaryAction({
+        ...upcoming,
+        preferredAction: "NONE",
+        availability: [
+          { provider: "seerr", requestable: false, requestStatus: "PENDING", mediaStatus: "PENDING" },
+        ],
+      }),
+    ).toMatchObject({ kind: "requested", label: "Reminded" });
   });
 
   it("labels request-list rows with progress and playable state", () => {

@@ -80,6 +80,10 @@ export interface DiscoveryProvider extends MediaProvider {
   discoverTrending(opts?: { page?: number; mediaType?: "movie" | "tv" }): Promise<Media[]>;
   discoverMovies?(opts?: { page?: number; genreId?: number }): Promise<Media[]>;
   discoverTv?(opts?: { page?: number; genreId?: number }): Promise<Media[]>;
+  /** Seerr `/discover/movies/upcoming` — Coming Soon movies. */
+  discoverUpcomingMovies?(opts?: { page?: number }): Promise<Media[]>;
+  /** Seerr `/discover/tv/upcoming` — Coming Soon series. */
+  discoverUpcomingTv?(opts?: { page?: number }): Promise<Media[]>;
   search(query: string, opts?: { page?: number }): Promise<Media[]>;
   getDetails?(mediaType: "movie" | "tv", tmdbId: number): Promise<Media | null>;
   /** Similar / related titles (More Like This). */

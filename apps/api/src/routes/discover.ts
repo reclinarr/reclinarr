@@ -65,6 +65,39 @@ export async function registerDiscoverRoutes(app: FastifyInstance, ctx: AppConte
     return { items: enrichDiscoveryRow(ctx, items) };
   });
 
+  /** Coming Soon — Seerr upcoming movies + series (merged, movies first). */
+  app.get("/api/discover/upcoming", async (req) => {
+    const { session } = await requireAuth(req);
+    if (isDemoSession(ctx, session)) return { items: [] as Media[] };
+    const query = z
+      .object({
+        page: z.coerce.number().int().positive().optional(),
+      })
+      .parse(req.query);
+    const page = query.page ?? 1;
+    const discovery = ctx.seerr;
+    const [movies, series] = await Promise.all([
+      discovery.discoverUpcomingMovies
+        ? discovery.discoverUpcomingMovies({ page }).catch(() => [] as Media[])
+        : Promise.resolve([] as Media[]),
+      discovery.discoverUpcomingTv
+        ? discovery.discoverUpcomingTv({ page }).catch(() => [] as Media[])
+        : Promise.resolve([] as Media[]),
+    ]);
+    const seen = new Set<string>();
+    const merged: Media[] = [];
+    for (const item of [...movies, ...series]) {
+      const tmdbId = item.identity.tmdbId;
+      const type = item.identity.mediaType;
+      if (tmdbId == null || (type !== "movie" && type !== "tv")) continue;
+      const key = `${type}:${tmdbId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+    return { items: enrichDiscoveryRow(ctx, merged) };
+  });
+
   app.get("/api/search", async (req) => {
     const { session, userContext } = await requireAuth(req);
     const query = z

@@ -30,6 +30,27 @@ export function canPlayMedia(media: Pick<Media, "preferredAction">): boolean {
   );
 }
 
+/** YYYY-MM-DD (or ISO datetime) → calendar day in UTC for upcoming comparisons. */
+function calendarDayUtc(iso: string): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(iso.trim());
+  return m?.[1] ?? null;
+}
+
+function todayUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * True when TMDb release / first-air date is strictly after today (UTC date).
+ * Used for Coming Soon rails and Netflix-like "Remind Me" labeling.
+ */
+export function isUpcomingMedia(media: Pick<Media, "metadata">): boolean {
+  const raw = media.metadata.releaseDate || media.metadata.airDate;
+  if (!raw) return false;
+  const day = calendarDayUtc(raw);
+  return Boolean(day && day > todayUtc());
+}
+
 export function formatRuntime(minutes?: number): string | null {
   if (!minutes || minutes <= 0) return null;
   const h = Math.floor(minutes / 60);
@@ -101,25 +122,44 @@ export function primaryAction(media: Media): PrimaryAction {
         hint: percent != null ? `Library copy ${percent}% downloaded` : "",
       };
     }
-    case "REQUEST":
+    case "REQUEST": {
+      const upcoming = isUpcomingMedia(media);
       return {
         kind: "request",
-        label: "Request",
+        label: upcoming ? "Remind Me" : "Request",
         progress: null,
-        hint: "Not available on demand · Request it for download",
+        hint: upcoming
+          ? "Coming soon · We'll notify you when it's ready to play"
+          : "Not available on demand · Request it for download",
       };
+    }
   }
   const seerr = media.availability.find((a) => a.provider === "seerr");
   if (seerr?.provider === "seerr") {
+    const upcoming = isUpcomingMedia(media);
     const percent = requestDownloadPercent(media);
     if (percent != null) {
       return { kind: "downloading", label: `Downloading ${percent}%`, progress: percent, hint: "Requested · Downloading" };
     }
     if (seerr.requestStatus === "PENDING" || (seerr.mediaStatus === "PENDING" && seerr.requestStatus !== "APPROVED")) {
-      return { kind: "requested", label: "Requested", progress: null, hint: "Requested · Waiting for approval" };
+      return {
+        kind: "requested",
+        label: upcoming ? "Reminded" : "Requested",
+        progress: null,
+        hint: upcoming
+          ? "Remind Me · Waiting for release"
+          : "Requested · Waiting for approval",
+      };
     }
     if (seerr.mediaStatus === "PROCESSING" || seerr.requestStatus === "APPROVED") {
-      return { kind: "requested", label: "Queued", progress: null, hint: "Requested · Looking for a release" };
+      return {
+        kind: "requested",
+        label: upcoming ? "Reminded" : "Queued",
+        progress: null,
+        hint: upcoming
+          ? "Remind Me · Looking for a release"
+          : "Requested · Looking for a release",
+      };
     }
     // Seerr already marked the title available, but Jellyfin hasn't indexed it yet —
     // keep this as an in-flight request so details/home keep polling until Play appears.
@@ -148,7 +188,7 @@ export function actionLabel(media: Media): string {
       return "▶ Play on demand";
     }
     case "REQUEST":
-      return "＋ Request";
+      return isUpcomingMedia(media) ? "＋ Remind Me" : "＋ Request";
     default: {
       const iptv = media.availability.find((a) => a.provider === "dispatcharr");
       if (iptv?.available && !iptv.canPlay) {
@@ -158,7 +198,7 @@ export function actionLabel(media: Media): string {
       if (percent != null) return `Downloading ${percent}%`;
       const seerr = media.availability.find((a) => a.provider === "seerr");
       if (seerr?.mediaStatus === "PENDING" || seerr?.requestStatus === "PENDING") {
-        return "Requested";
+        return isUpcomingMedia(media) ? "Reminded" : "Requested";
       }
       if (seerr?.mediaStatus === "PROCESSING" || seerr?.requestStatus === "APPROVED") {
         return "Processing";
@@ -178,18 +218,19 @@ export function cardBadge(media: Media): string | undefined {
   const percent = requestDownloadPercent(media);
   if (percent != null) return `Downloading ${percent}%`;
   const seerr = media.availability.find((a) => a.provider === "seerr");
+  const upcoming = isUpcomingMedia(media);
   if (seerr?.mediaStatus === "PENDING" || seerr?.requestStatus === "PENDING") {
-    return "Requested";
+    return upcoming ? "Reminded" : "Requested";
   }
   if (seerr?.mediaStatus === "PROCESSING" || seerr?.requestStatus === "APPROVED") {
-    return "Processing";
+    return upcoming ? "Reminded" : "Processing";
   }
   if (seerr?.mediaStatus === "AVAILABLE" || seerr?.mediaStatus === "PARTIALLY_AVAILABLE") {
     return "Almost ready";
   }
   const onIptv = media.availability.some((a) => a.provider === "dispatcharr" && a.available);
   if (media.preferredAction === "REQUEST" && !onIptv) {
-    return "Request";
+    return upcoming ? "Remind Me" : "Request";
   }
   return undefined;
 }

@@ -215,6 +215,9 @@ function telemetryOperation(path: string): string | null {
   if (pathname.startsWith("/api/images/")) return "artwork";
   if (pathname.startsWith("/api/acquisitions")) return "acquisitions";
   if (pathname.startsWith("/api/requests") || pathname === "/api/request") return "requests";
+  if (pathname.startsWith("/api/notifications") || pathname.startsWith("/api/reminders")) {
+    return "notifications";
+  }
   return null;
 }
 
@@ -788,6 +791,11 @@ export class ReclinarrClient {
     return this.request<{ items: Media[] }>(`/api/discover/tv?${qs}`);
   }
 
+  discoverUpcoming(page = 1) {
+    const qs = new URLSearchParams({ page: String(page) });
+    return this.request<{ items: Media[] }>(`/api/discover/upcoming?${qs}`);
+  }
+
   catalogRails(mediaType: "movie" | "tv", opts?: { search?: string }) {
     const qs = new URLSearchParams();
     if (opts?.search) qs.set("search", opts.search);
@@ -813,6 +821,68 @@ export class ReclinarrClient {
         identity,
         seasons: opts?.seasons,
         is4k: opts?.is4k,
+      }),
+    });
+    this.trackFeature("request");
+    return result;
+  }
+
+  listNotifications() {
+    return this.request<{
+      items: Array<{
+        key: string;
+        kind: "ready";
+        mediaType: "movie" | "tv";
+        tmdbId: number;
+        title: string;
+        posterUrl?: string;
+        createdAt?: string;
+        fromReminder: boolean;
+      }>;
+      unreadCount: number;
+      reminders: Array<{
+        mediaType: "movie" | "tv";
+        tmdbId: number;
+        title: string;
+        posterUrl?: string;
+        createdAt: string;
+      }>;
+    }>("/api/notifications");
+  }
+
+  markNotificationsSeen(keys: string[]) {
+    return this.request<{ ok: true; seenReadyKeys: string[] }>("/api/notifications/seen", {
+      method: "POST",
+      body: JSON.stringify({ keys }),
+    });
+  }
+
+  reminderHas(type: "movie" | "tv", tmdbId: number) {
+    return this.request<{ onList: boolean }>(
+      `/api/reminders/has?mediaType=${encodeURIComponent(type)}&tmdbId=${tmdbId}`,
+    );
+  }
+
+  /** Coming Soon Remind Me — Seerr request (when needed) + local reminder for ready alerts. */
+  async toggleReminder(type: "movie" | "tv", tmdbId: number, opts?: { removeOnly?: boolean }) {
+    const result = await this.request<{
+      ok: true;
+      onList: boolean;
+      reminders: Array<{
+        mediaType: "movie" | "tv";
+        tmdbId: number;
+        title: string;
+        posterUrl?: string;
+        createdAt: string;
+      }>;
+      media: Media | null;
+      requested?: boolean;
+    }>("/api/reminders/toggle", {
+      method: "POST",
+      body: JSON.stringify({
+        mediaType: type,
+        tmdbId,
+        ...(opts?.removeOnly ? { removeOnly: true } : {}),
       }),
     });
     this.trackFeature("request");
@@ -1303,6 +1373,10 @@ export function discoverTv(page = 1, opts?: { genreId?: number }) {
   return getClient().discoverTv(page, opts);
 }
 
+export function discoverUpcoming(page = 1) {
+  return getClient().discoverUpcoming(page);
+}
+
 export function catalogRails(mediaType: "movie" | "tv", opts?: { search?: string }) {
   return getClient().catalogRails(mediaType, opts);
 }
@@ -1316,6 +1390,26 @@ export function requestMedia(
   opts?: { seasons?: number[] | "all"; is4k?: boolean },
 ) {
   return getClient().requestMedia(identity, opts);
+}
+
+export function listNotifications() {
+  return getClient().listNotifications();
+}
+
+export function markNotificationsSeen(keys: string[]) {
+  return getClient().markNotificationsSeen(keys);
+}
+
+export function reminderHas(type: "movie" | "tv", tmdbId: number) {
+  return getClient().reminderHas(type, tmdbId);
+}
+
+export function toggleReminder(
+  type: "movie" | "tv",
+  tmdbId: number,
+  opts?: { removeOnly?: boolean },
+) {
+  return getClient().toggleReminder(type, tmdbId, opts);
 }
 
 export function startAcquisition(

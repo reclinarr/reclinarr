@@ -26,6 +26,31 @@ const popularMovie: Media = {
   preferredAction: "REQUEST",
 };
 
+/** Future theatrical date — Coming Soon / Remind Me demos. */
+const upcomingMovie: Media = {
+  identity: { tmdbId: 424694, mediaType: "movie" },
+  metadata: {
+    title: "Upcoming Mock",
+    year: 2099,
+    overview: "A title that has not released yet.",
+    releaseDate: "2099-06-15",
+  },
+  availability: [{ provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" }],
+  preferredAction: "REQUEST",
+};
+
+const upcomingSeries: Media = {
+  identity: { tmdbId: 94997, mediaType: "tv" },
+  metadata: {
+    title: "Upcoming Series Mock",
+    year: 2099,
+    overview: "A series that has not aired yet.",
+    airDate: "2099-09-01",
+  },
+  availability: [{ provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" }],
+  preferredAction: "REQUEST",
+};
+
 type MockRequestState = {
   requestedAt: number;
   /** Simulated download percent once processing starts. */
@@ -100,10 +125,20 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
     return [withAction(trendingTv)];
   }
 
+  async discoverUpcomingMovies(opts?: { page?: number }): Promise<Media[]> {
+    void opts;
+    return [withAction(upcomingMovie)];
+  }
+
+  async discoverUpcomingTv(opts?: { page?: number }): Promise<Media[]> {
+    void opts;
+    return [withAction(upcomingSeries)];
+  }
+
   async search(query: string): Promise<Media[]> {
     if (!query.trim()) return [];
     const q = query.toLowerCase();
-    return [requestableMovie, popularMovie, trendingTv]
+    return [requestableMovie, popularMovie, trendingTv, upcomingMovie, upcomingSeries]
       .map(withAction)
       .filter((m) => m.metadata.title.toLowerCase().includes(q) || q.length < 2);
   }
@@ -128,7 +163,9 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }
 
   async getDetails(mediaType: "movie" | "tv", tmdbId: number): Promise<Media | null> {
-    const all = [requestableMovie, popularMovie, trendingTv].map(withAction);
+    const all = [requestableMovie, popularMovie, trendingTv, upcomingMovie, upcomingSeries].map(
+      withAction,
+    );
     const found = all.find(
       (m) => m.identity.tmdbId === tmdbId && m.identity.mediaType === mediaType,
     );

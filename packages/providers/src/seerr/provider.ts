@@ -129,6 +129,22 @@ export class SeerrProvider implements DiscoveryProvider, RequestProvider {
     return this.mapResults(data.results ?? []);
   }
 
+  async discoverUpcomingMovies(opts?: { page?: number }): Promise<Media[]> {
+    const { data } = await this.http().request("GET", "/api/v1/discover/movies/upcoming", {
+      query: { page: opts?.page ?? 1 },
+      schema: SeerrResultsPageSchema,
+    });
+    return this.mapResults(data.results ?? []);
+  }
+
+  async discoverUpcomingTv(opts?: { page?: number }): Promise<Media[]> {
+    const { data } = await this.http().request("GET", "/api/v1/discover/tv/upcoming", {
+      query: { page: opts?.page ?? 1 },
+      schema: SeerrResultsPageSchema,
+    });
+    return this.mapResults(data.results ?? []);
+  }
+
   async search(query: string, opts?: { page?: number }): Promise<Media[]> {
     const q = query.trim();
     if (!q) return [];

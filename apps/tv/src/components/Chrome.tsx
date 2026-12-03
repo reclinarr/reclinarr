@@ -21,6 +21,7 @@ import { logout } from "@reclinarr/client";
 import {
   AccentFill,
   BrandLogo,
+  NotificationsBell,
   Shade,
   TvFocusLockProvider,
   TvInitialFocusSuppressProvider,
@@ -469,6 +470,16 @@ function TopNav({
               <Text style={[styles.icon, isTvFocused(state) && styles.iconTextFocused]}>⌕</Text>
             )}
           </Pressable>
+          {demo ? null : (
+            <NotificationsBell
+              focusMode="tv"
+              nav={{
+                openDetails: ({ type, tmdbId }) => {
+                  navigation.navigate("Details", { type, tmdbId });
+                },
+              }}
+            />
+          )}
           <View>
             <Pressable
               accessibilityRole="button"
