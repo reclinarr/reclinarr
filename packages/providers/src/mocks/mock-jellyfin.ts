@@ -19,7 +19,8 @@ const library: Media[] = [
         itemId: "jf-zootopia",
         canPlay: true,
         qualityLabel: "1080p",
-        positionSeconds: 1200,
+        // Keep resume near the start so short mock samples don't seek past EOF.
+        positionSeconds: 12,
         durationSeconds: 6500,
       },
     ],
@@ -60,7 +61,7 @@ const library: Media[] = [
         available: true,
         itemId: "jf-mrrobot-s01e01",
         canPlay: true,
-        positionSeconds: 300,
+        positionSeconds: 18,
         durationSeconds: 3600,
       },
     ],
@@ -172,11 +173,13 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
     if (!media) return null;
     const saved =
       media.availability.find((a) => a.provider === "jellyfin")?.positionSeconds ?? 0;
+    const durationSeconds =
+      media.availability.find((a) => a.provider === "jellyfin")?.durationSeconds ?? 120;
     return {
       provider: "jellyfin",
       delivery: {
         mode: "direct",
-        // Public sample asset so the web player chrome can be exercised in mock mode.
+        // Public sample asset so clients can exercise player chrome in mock mode.
         url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
       },
       directPlay: true,
@@ -186,6 +189,7 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
       itemId: identity.jellyfinItemId,
       mediaSourceId: "mock",
       playSessionId: "mock-session",
+      durationSeconds,
       startPositionSeconds:
         opts?.startPositionSeconds != null && opts.startPositionSeconds > 0
           ? opts.startPositionSeconds

@@ -37,33 +37,36 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
         accessToken: string;
       };
 
+      // Mock Jellyfin accepts any non-empty credentials so TV/mobile/web can
+      // exercise playback chrome without a real backend (RECLINARR_USE_MOCKS).
       if (ctx.jellyfin instanceof MockJellyfinProvider) {
-        const err = new Error(
-          "API is in mock mode — set RECLINARR_USE_MOCKS=false and JELLYFIN_URL to use real Jellyfin",
-        ) as Error & { statusCode: number };
-        err.statusCode = 503;
-        throw err;
-      }
-      if (!(ctx.jellyfin instanceof JellyfinProvider)) {
+        const mock = await ctx.jellyfin.authenticate();
+        authResult = {
+          userId: mock.userId,
+          username: body.username || mock.username,
+          accessToken: mock.accessToken,
+        };
+      } else if (!(ctx.jellyfin instanceof JellyfinProvider)) {
         throw new Error("Jellyfin provider missing authenticate");
-      }
-      try {
-        authResult = await ctx.jellyfin.authenticate({
-          username: body.username,
-          password: body.password,
-          deviceId,
-          deviceName: body.deviceName,
-        });
-      } catch (err) {
-        const status = (err as { statusCode?: number }).statusCode;
-        if (status === 401) {
-          const rejected = new Error("Wrong Jellyfin username or password") as Error & {
-            statusCode: number;
-          };
-          rejected.statusCode = 401;
-          throw rejected;
+      } else {
+        try {
+          authResult = await ctx.jellyfin.authenticate({
+            username: body.username,
+            password: body.password,
+            deviceId,
+            deviceName: body.deviceName,
+          });
+        } catch (err) {
+          const status = (err as { statusCode?: number }).statusCode;
+          if (status === 401) {
+            const rejected = new Error("Wrong Jellyfin username or password") as Error & {
+              statusCode: number;
+            };
+            rejected.statusCode = 401;
+            throw rejected;
+          }
+          throw err;
         }
-        throw err;
       }
 
       const session = await ctx.sessions.create({

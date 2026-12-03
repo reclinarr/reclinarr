@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  BackHandler,
   Platform,
   Pressable,
   ScrollView,
@@ -125,6 +126,15 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** Wall-clock end time in the device locale/timezone (e.g. "10:42 pm"). */
+export function formatEndsAtClock(remainingSeconds: number, now = new Date()): string {
+  if (!Number.isFinite(remainingSeconds) || remainingSeconds < 0) return "";
+  const end = new Date(now.getTime() + remainingSeconds * 1000);
+  return end.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+type TvFocusableView = ViewInstance & { requestTVFocus?: () => void };
+
 function friendlyPlaybackError(message: string): string {
   return formatPlaybackIoError({ msg: message }) ?? message;
 }
@@ -142,16 +152,24 @@ function IconButton({
   children,
   large,
   disabled,
+  hasTVPreferredFocus,
+  onTvFocusChange,
 }: {
   onPress: () => void;
   label: string;
   children: ReactNode;
   large?: boolean;
   disabled?: boolean;
+  hasTVPreferredFocus?: boolean;
+  /** Lets the player know a chrome control owns D-pad Select. */
+  onTvFocusChange?: (focused: boolean) => void;
 }) {
   return (
     <Pressable
       disabled={disabled}
+      hasTVPreferredFocus={hasTVPreferredFocus}
+      onFocus={() => onTvFocusChange?.(true)}
+      onBlur={() => onTvFocusChange?.(false)}
       onPress={(e) => {
         e?.stopPropagation?.();
         if (disabled) return;
@@ -301,6 +319,17 @@ export function PlayerScreen({
     togglePause();
   }, [togglePause]);
 
+  /**
+   * Count of chrome / menu controls that currently hold TV focus. When > 0,
+   * Select/OK must activate that control — not also toggle pause.
+   */
+  const chromeFocusCount = useRef(0);
+  const onChromeFocusChange = useCallback((focused: boolean) => {
+    chromeFocusCount.current = Math.max(0, chromeFocusCount.current + (focused ? 1 : -1));
+  }, []);
+  /** Park D-pad on the center play control when chrome is revealed via remote. */
+  const [preferPlayFocus, setPreferPlayFocus] = useState(false);
+
   /** Seek relative to the latest position (safe for key-repeat timers). */
   const skipBy = useCallback(
     (delta: number) => {
@@ -352,10 +381,10 @@ export function PlayerScreen({
       }
       return;
     }
-    // D-pad center / OK: play/pause while watching. Leave select alone in
-    // overlays so subtitle/speed/episode rows and autoplay still activate.
+    // D-pad center / OK: play/pause while watching. Leave select alone when a
+    // chrome/menu control is focused so rewind, mute, subs, etc. still activate.
     if (eventType === "select" || eventType === "ok") {
-      if (menu !== "none" || error || autoplayCountdown != null) {
+      if (menu !== "none" || error || autoplayCountdown != null || chromeFocusCount.current > 0) {
         reveal(true);
         return;
       }
@@ -368,13 +397,30 @@ export function PlayerScreen({
       return;
     }
     if (["up", "down", "left", "right"].includes(eventType)) {
-      if (!controls && menu === "none") {
+      // Seek only when no chrome control owns focus (hidden chrome, or root still focused).
+      if (menu === "none" && chromeFocusCount.current === 0) {
         if (eventType === "left") skipBy(-SKIP_S);
         else if (eventType === "right") skipBy(SKIP_S);
+        else if (!controls && (eventType === "up" || eventType === "down")) {
+          setPreferPlayFocus(true);
+        }
       }
       reveal(menu !== "none");
     }
   });
+
+  // When chrome unmounts, the focused IconButton disappears and Android TV can
+  // drop focus entirely — after that useTVEventHandler stops delivering keys.
+  useEffect(() => {
+    if (!Platform.isTV) return;
+    if (controls || menu !== "none" || error || autoplayCountdown != null) return;
+    chromeFocusCount.current = 0;
+    setPreferPlayFocus(false);
+    const id = requestAnimationFrame(() => {
+      (rootFocus.ref.current as TvFocusableView | null)?.requestTVFocus?.();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [controls, menu, error, autoplayCountdown, rootFocus.ref]);
 
   useEffect(() => {
     reveal(menu !== "none");
@@ -734,6 +780,32 @@ export function PlayerScreen({
     onClose();
   }, [onClose, releaseLive]);
 
+  const dismissPlayerLayer = useCallback(() => {
+    if (menu !== "none") {
+      setMenu("none");
+      reveal(true);
+      return true;
+    }
+    if (autoplayCountdown != null) {
+      setAutoplayCountdown(null);
+      reveal();
+      return true;
+    }
+    if (controls) {
+      setControls(false);
+      return true;
+    }
+    handleClose();
+    return true;
+  }, [menu, autoplayCountdown, controls, handleClose, reveal]);
+
+  // Android TV / Android: Back closes menu → hides chrome → exits player.
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => dismissPlayerLayer());
+    return () => sub.remove();
+  }, [dismissPlayerLayer]);
+
   // Netflix-style keyboard: Space play/pause; ←/→ skip 10s; hold arrow to keep seeking.
   // RN has a `window` global but no DOM addEventListener — web only.
   useEffect(() => {
@@ -801,6 +873,7 @@ export function PlayerScreen({
         e.preventDefault();
         if (menuRef.current !== "none") {
           setMenu("none");
+          reveal(true);
           return;
         }
         if (transportRef.current?.isFullscreen()) {
@@ -829,7 +902,7 @@ export function PlayerScreen({
       window.removeEventListener("blur", onBlur);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLive, handleClose, skipBy, togglePause]);
+  }, [isLive, handleClose, skipBy, togglePause, menu, reveal]);
 
   const toggleMute = useCallback(() => {
     const next = !muted;
@@ -1121,8 +1194,11 @@ export function PlayerScreen({
 
   const progressRatio =
     !isLive && knownDuration > 0 ? Math.min(1, Math.max(0, position / knownDuration)) : 0;
+  const remainingSeconds = !isLive && knownDuration > 0 ? Math.max(0, knownDuration - position) : null;
   const remainingLabel =
-    isLive ? "LIVE" : knownDuration > 0 ? formatTime(Math.max(0, knownDuration - position)) : formatTime(position);
+    isLive ? "LIVE" : remainingSeconds != null ? formatTime(remainingSeconds) : formatTime(position);
+  const endsAtLabel =
+    remainingSeconds != null && remainingSeconds > 0 ? formatEndsAtClock(remainingSeconds) : "";
   const scrubTipRatio =
     scrubHover !== null && knownDuration > 0 ? Math.min(1, Math.max(0, scrubHover / knownDuration)) : null;
 
@@ -1376,7 +1452,7 @@ export function PlayerScreen({
             { paddingTop: 8 + insetTop, paddingLeft: 8 + insetLeft },
           ]}
         >
-          <IconButton onPress={handleClose} label="Back" large>
+          <IconButton onPress={handleClose} label="Back" large onTvFocusChange={onChromeFocusChange}>
             <NfBackIcon size={32} />
           </IconButton>
         </View>
@@ -1404,7 +1480,16 @@ export function PlayerScreen({
 
           {!isBuffering ? (
             <View style={styles.centerPlay}>
-              <IconButton onPress={togglePauseFromChrome} label={paused ? "Play" : "Pause"} large>
+              <IconButton
+                onPress={togglePauseFromChrome}
+                label={paused ? "Play" : "Pause"}
+                large
+                hasTVPreferredFocus={Platform.isTV && preferPlayFocus}
+                onTvFocusChange={(focused) => {
+                  onChromeFocusChange(focused);
+                  if (focused) setPreferPlayFocus(false);
+                }}
+              >
                 <View style={styles.centerPlayHit}>
                   {paused ? <NfPlayIcon size={40} /> : <NfPauseIcon size={40} />}
                 </View>
@@ -1467,21 +1552,43 @@ export function PlayerScreen({
                     </View>
                   </Pressable>
                 </View>
-                <Text style={styles.time}>{remainingLabel}</Text>
+                <View
+                  style={styles.timeBlock}
+                  accessibilityLabel={
+                    endsAtLabel ? `${remainingLabel} remaining, ends at ${endsAtLabel}` : remainingLabel
+                  }
+                >
+                  <Text style={[styles.time, Platform.isTV && styles.timeTv]}>{remainingLabel}</Text>
+                  {endsAtLabel ? (
+                    <Text style={[styles.endsAt, Platform.isTV && styles.endsAtTv]}>Ends at {endsAtLabel}</Text>
+                  ) : null}
+                </View>
               </View>
             ) : null}
 
             <View style={styles.row}>
               <View style={styles.leftActions}>
-                <IconButton onPress={togglePauseFromChrome} label={paused ? "Play" : "Pause"}>
+                <IconButton
+                  onPress={togglePauseFromChrome}
+                  label={paused ? "Play" : "Pause"}
+                  onTvFocusChange={onChromeFocusChange}
+                >
                   {paused ? <NfPlayIcon size={30} /> : <NfPauseIcon size={30} />}
                 </IconButton>
                 {!isLive ? (
                   <>
-                    <IconButton onPress={() => skipBy(-SKIP_S)} label="Back 10 seconds">
+                    <IconButton
+                      onPress={() => skipBy(-SKIP_S)}
+                      label="Back 10 seconds"
+                      onTvFocusChange={onChromeFocusChange}
+                    >
                       <NfRewind10Icon size={34} />
                     </IconButton>
-                    <IconButton onPress={() => skipBy(SKIP_S)} label="Forward 10 seconds">
+                    <IconButton
+                      onPress={() => skipBy(SKIP_S)}
+                      label="Forward 10 seconds"
+                      onTvFocusChange={onChromeFocusChange}
+                    >
                       <NfForward10Icon size={34} />
                     </IconButton>
                   </>
@@ -1498,6 +1605,7 @@ export function PlayerScreen({
                             : "No previous episode"
                       }
                       disabled={episodeBusy || !canPlayPrevious}
+                      onTvFocusChange={onChromeFocusChange}
                     >
                       <NfPreviousEpisodeIcon size={28} />
                     </IconButton>
@@ -1511,20 +1619,33 @@ export function PlayerScreen({
                             : "No next episode"
                       }
                       disabled={episodeBusy || !canPlayNext}
+                      onTvFocusChange={onChromeFocusChange}
                     >
                       <NfNextEpisodeIcon size={28} />
                     </IconButton>
                   </>
                 ) : null}
-                <IconButton onPress={toggleMute} label={muted ? "Unmute" : "Mute"}>
+                <IconButton
+                  onPress={toggleMute}
+                  label={muted ? "Unmute" : "Mute"}
+                  onTvFocusChange={onChromeFocusChange}
+                >
                   <NfVolumeIcon size={28} muted={muted} />
                 </IconButton>
                 {isLive && liveZapEnabled ? (
                   <>
-                    <IconButton onPress={() => void zap(-1)} label="Previous channel">
+                    <IconButton
+                      onPress={() => void zap(-1)}
+                      label="Previous channel"
+                      onTvFocusChange={onChromeFocusChange}
+                    >
                       <Text style={styles.chLabel}>Ch-</Text>
                     </IconButton>
-                    <IconButton onPress={() => void zap(1)} label="Next channel">
+                    <IconButton
+                      onPress={() => void zap(1)}
+                      label="Next channel"
+                      onTvFocusChange={onChromeFocusChange}
+                    >
                       <Text style={styles.chLabel}>Ch+</Text>
                     </IconButton>
                   </>
@@ -1533,19 +1654,25 @@ export function PlayerScreen({
 
               <View style={styles.rightActions}>
                 {isEpisodePlayback ? (
-                  <IconButton onPress={openEpisodesMenu} label="Episodes">
+                  <IconButton
+                    onPress={openEpisodesMenu}
+                    label="Episodes"
+                    onTvFocusChange={onChromeFocusChange}
+                  >
                     <NfEpisodesIcon size={28} />
                   </IconButton>
                 ) : null}
                 <IconButton
                   onPress={() => setMenu((m) => (m === "subs" ? "none" : "subs"))}
                   label="Audio and subtitles"
+                  onTvFocusChange={onChromeFocusChange}
                 >
                   <NfAudioSubsIcon size={28} />
                 </IconButton>
                 <IconButton
                   onPress={() => setMenu((m) => (m === "speed" ? "none" : "speed"))}
                   label="Playback speed"
+                  onTvFocusChange={onChromeFocusChange}
                 >
                   <NfSpeedIcon size={28} />
                 </IconButton>
@@ -1553,6 +1680,7 @@ export function PlayerScreen({
                   <IconButton
                     onPress={openAirPlay}
                     label={airPlayActive ? "AirPlay active" : "AirPlay"}
+                    onTvFocusChange={onChromeFocusChange}
                   >
                     <NfAirPlayIcon size={26} color={airPlayActive ? colors.accent : "#fff"} />
                   </IconButton>
@@ -1561,6 +1689,7 @@ export function PlayerScreen({
                   <IconButton
                     onPress={() => void toggleFullscreen()}
                     label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+                    onTvFocusChange={onChromeFocusChange}
                   >
                     <NfFullscreenIcon size={26} exit={fullscreen} />
                   </IconButton>
@@ -1572,30 +1701,35 @@ export function PlayerScreen({
               <View style={styles.menu}>
                 <Text style={styles.menuHeading}>Subtitles</Text>
                 <Pressable
+                  hasTVPreferredFocus={Platform.isTV}
+                  onFocus={() => onChromeFocusChange(true)}
+                  onBlur={() => onChromeFocusChange(false)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: subIndex === null }}
-                  style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                   onPress={() => {
                     setSubIndex(null);
                     saveSubtitles({ mode: "off" });
                     trackFeature("subtitle_change");
                     setMenu("none");
                   }}
+                  style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                 >
                   <Text style={[styles.menuItem, subIndex === null && styles.menuItemActive]}>Off</Text>
                 </Pressable>
                 {textSubtitles(subtitleTracks).map((t, i) => (
                   <Pressable
                     key={`${t.language}-${i}`}
+                    onFocus={() => onChromeFocusChange(true)}
+                    onBlur={() => onChromeFocusChange(false)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: subIndex === i }}
-                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                     onPress={() => {
                       setSubIndex(i);
                       saveSubtitles(subtitlePrefForTrack(t));
                       trackFeature("subtitle_change");
                       setMenu("none");
                     }}
+                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                   >
                     <Text style={[styles.menuItem, subIndex === i && styles.menuItemActive]}>
                       {t.label || t.language || `Track ${i + 1}`}
@@ -1608,9 +1742,12 @@ export function PlayerScreen({
             {menu === "speed" ? (
               <View style={styles.menu}>
                 <Text style={styles.menuHeading}>Playback speed</Text>
-                {RATES.map((r) => (
+                {RATES.map((r, i) => (
                   <Pressable
                     key={r}
+                    hasTVPreferredFocus={Platform.isTV && i === 0}
+                    onFocus={() => onChromeFocusChange(true)}
+                    onBlur={() => onChromeFocusChange(false)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: rate === r }}
                     style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
@@ -1629,11 +1766,15 @@ export function PlayerScreen({
                 <Text style={styles.menuHeading}>Episodes</Text>
                 {episodeSeasons.length > 1 ? (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.seasonRow}>
-                    {episodeSeasons.map((s) => (
+                    {episodeSeasons.map((s, i) => (
                       <Pressable
                         key={s}
+                        hasTVPreferredFocus={Platform.isTV && i === 0}
+                        onFocus={() => onChromeFocusChange(true)}
+                        onBlur={() => onChromeFocusChange(false)}
                         accessibilityRole="button"
                         accessibilityState={{ selected: episodeSeason === s }}
+                        accessibilityLabel={s === 0 ? "Specials" : `Season ${s}`}
                         onPress={() => setEpisodeSeason(s)}
                         style={(state) => [
                           styles.seasonPill,
@@ -1656,7 +1797,7 @@ export function PlayerScreen({
                 <ScrollView style={styles.episodeList} showsVerticalScrollIndicator={false}>
                   {episodeItems
                     .filter((ep) => episodeSeason == null || ep.seasonNumber === episodeSeason)
-                    .map((ep) => {
+                    .map((ep, i) => {
                       const current =
                         ep.seasonNumber === identity?.seasonNumber &&
                         ep.episodeNumber === identity?.episodeNumber;
@@ -1666,6 +1807,11 @@ export function PlayerScreen({
                           accessibilityRole="button"
                           accessibilityState={{ selected: current, disabled: episodeBusy || !canPlayMedia(ep) }}
                           disabled={episodeBusy || !canPlayMedia(ep)}
+                          hasTVPreferredFocus={
+                            Platform.isTV && episodeSeasons.length <= 1 && i === 0
+                          }
+                          onFocus={() => onChromeFocusChange(true)}
+                          onBlur={() => onChromeFocusChange(false)}
                           onPress={() => void playEpisodeItem(ep)}
                           style={(state) => [
                             styles.episodeRow,
@@ -1707,6 +1853,8 @@ export function PlayerScreen({
             <Pressable
               accessibilityRole="button"
               hasTVPreferredFocus={Platform.isTV}
+              onFocus={() => onChromeFocusChange(true)}
+              onBlur={() => onChromeFocusChange(false)}
               onPress={() => {
                 liveRecoverAttempts.current = 0;
                 if (!recoverLive("manual")) setError(error);
@@ -1724,6 +1872,8 @@ export function PlayerScreen({
             hasTVPreferredFocus={
               Platform.isTV && !(isLive && params.channelUuid && !isNonRecoverableLiveError(error))
             }
+            onFocus={() => onChromeFocusChange(true)}
+            onBlur={() => onChromeFocusChange(false)}
             onPress={handleClose}
             style={(state) => [
               styles.errorCloseBtn,
@@ -1806,7 +1956,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     letterSpacing: 0.2,
   },
-  topRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   bottom: {
     paddingTop: 12,
     pointerEvents: "box-none",
@@ -1886,13 +2035,33 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
+  timeBlock: {
+    alignItems: "flex-end",
+    justifyContent: "center",
+    minWidth: 72,
+    gap: 2,
+  },
   time: {
     color: "#fff",
     fontSize: 14,
     fontWeight: "500",
-    minWidth: 52,
     textAlign: "right",
     fontVariant: ["tabular-nums"],
+  },
+  timeTv: {
+    fontSize: 20,
+    fontWeight: "600",
+  },
+  endsAt: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 12,
+    fontWeight: "500",
+    textAlign: "right",
+    fontVariant: ["tabular-nums"],
+  },
+  endsAtTv: {
+    fontSize: 16,
+    color: "rgba(255,255,255,0.82)",
   },
   row: {
     flexDirection: "row",
