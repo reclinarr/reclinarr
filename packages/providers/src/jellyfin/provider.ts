@@ -634,7 +634,7 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       // Older servers / missing MediaSegments — fall through to chapters.
     }
 
-    let chapters: JellyfinItem["Chapters"] = [];
+    let chapters: JellyfinItem["Chapters"];
     try {
       const { data } = await http.request("GET", `/Items/${encodeURIComponent(itemId)}`, {
         query: {
