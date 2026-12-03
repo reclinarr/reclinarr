@@ -23,7 +23,9 @@ import {
   canPlayMedia,
   formatCacheTtlRemaining,
   formatRuntime,
+  gateIptvMedia,
   getAcquisition,
+  getIptvEnabled,
   listAcquisitions,
   mediaAvailability,
   mediaByJellyfin,
@@ -44,6 +46,7 @@ import { isTvFocused, usePreferredFocusOnce } from "../focus.js";
 import { HScroll } from "../HScroll.js";
 import { useIsDemoUser, useMediaRequest } from "../hooks/useMediaRequest.js";
 import { acquisitionProgressPercent, matchAcquisition, useTitleDownload } from "../hooks/useTitleDownload.js";
+import { useIptvEnabled } from "../IptvSettings.js";
 import { CheckIcon, DownloadIcon, PlayIcon } from "../icons.js";
 import { MediaRail } from "../MediaRail.js";
 import { NfBackIcon } from "../player/PlayerIcons.js";
@@ -296,6 +299,9 @@ function episodeDownloadKind(
   preferredAction: EpisodeListItem["preferredAction"] | Media["preferredAction"],
   activeAcquisition?: Acquisition | null,
 ): EpisodeDownloadKind {
+  const gated = gateIptvMedia({ availability, preferredAction });
+  availability = gated.availability;
+  preferredAction = gated.preferredAction;
   const seerr = availability.find((a) => a.provider === "seerr");
   const cache = availability.find((a) => a.provider === "cache");
   const iptv = availability.find((a) => a.provider === "dispatcharr");
@@ -329,9 +335,9 @@ function episodeDownloadKind(
   ) {
     return "pending";
   }
-  if (iptv?.available && iptv.canPlay && iptv.uuid) return "acquire";
+  if (getIptvEnabled() && iptv?.available && iptv.canPlay && iptv.uuid) return "acquire";
   if (preferredAction === "REQUEST" || seerr?.requestable) return "request";
-  if (preferredAction === "PLAY_IPTV" && iptv?.uuid) return "acquire";
+  if (getIptvEnabled() && preferredAction === "PLAY_IPTV" && iptv?.uuid) return "acquire";
   if (preferredAction === "PLAY_JELLYFIN" || preferredAction === "PLAY_CACHE") return "ready";
   // Mid-download cache is already playable — still show progress until complete.
   if (cache && "playbackAvailable" in cache && cache.playbackAvailable) return "ready";
@@ -535,6 +541,7 @@ export function DetailsScreen({
   layout?: NativeLayout;
 }) {
   const qc = useQueryClient();
+  const iptvEnabled = useIptvEnabled();
   const jellyfinItemId = params.jellyfinItemId;
   const type = "type" in params ? params.type : undefined;
   const tmdbId = "tmdbId" in params ? params.tmdbId : undefined;
@@ -572,7 +579,7 @@ export function DetailsScreen({
       : undefined,
   });
 
-  const iptvResolvePending = details.data?.iptvResolvePending === true;
+  const iptvResolvePending = iptvEnabled && details.data?.iptvResolvePending === true;
   const availabilityType = details.data?.media.identity.mediaType ?? type;
   const availabilityTmdbId = details.data?.media.identity.tmdbId ?? tmdbId;
 
@@ -580,6 +587,7 @@ export function DetailsScreen({
     queryKey: ["media", "availability", availabilityType, availabilityTmdbId],
     queryFn: () => mediaAvailability(availabilityType as "movie" | "tv", availabilityTmdbId!),
     enabled:
+      iptvEnabled &&
       !isJellyfin &&
       iptvResolvePending &&
       (availabilityType === "movie" || availabilityType === "tv") &&
@@ -588,8 +596,11 @@ export function DetailsScreen({
 
   const requestFlow = useMediaRequest(availabilityQuery.data?.media ?? details.data?.media);
   const demo = useIsDemoUser();
-  const media: Media | undefined = requestFlow.media ?? undefined;
+  const media: Media | undefined = requestFlow.media
+    ? gateIptvMedia(requestFlow.media)
+    : undefined;
   const iptvResolving =
+    iptvEnabled &&
     !isJellyfin &&
     iptvResolvePending &&
     !availabilityQuery.isFetched &&

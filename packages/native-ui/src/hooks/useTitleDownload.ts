@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Acquisition, Media, MediaIdentity } from "@reclinarr/shared";
-import { listAcquisitions, startAcquisition } from "@reclinarr/client";
+import { getIptvEnabled, listAcquisitions, startAcquisition } from "@reclinarr/client";
 import { useIsDemoUser } from "./useMediaRequest.js";
 
 const ACTIVE_STATES = ["queued", "downloading", "playable"] as const;
@@ -53,6 +53,7 @@ export function useTitleDownload(media: Media | null | undefined) {
   const eligible = Boolean(
     media &&
       !demo &&
+      getIptvEnabled() &&
       (kind === "movie" || kind === "episode") &&
       iptv?.provider === "dispatcharr" &&
       iptv.uuid &&
