@@ -65,7 +65,7 @@ const MediaInfoSchema = z
           .passthrough(),
       )
       .optional(),
-    /** Live Radarr/Sonarr queue entries (non-4K). */
+    /** Live Radarr/Sonarr queue entries (non-4K). Sonarr items include episode S/E. */
     downloadStatus: z
       .array(
         z
@@ -75,6 +75,14 @@ const MediaInfoSchema = z
             status: z.string().optional(),
             timeLeft: z.string().nullable().optional(),
             estimatedCompletionTime: z.string().nullable().optional(),
+            /** Present on Sonarr queue rows (Seerr download tracker). */
+            episode: z
+              .object({
+                seasonNumber: z.number().optional(),
+                episodeNumber: z.number().optional(),
+              })
+              .passthrough()
+              .optional(),
           })
           .passthrough(),
       )
