@@ -25,7 +25,11 @@ export function OfflineDownloadsScreen() {
       });
     };
     refresh();
-    return subscribeOfflineDownloads(refresh);
+    const stop = subscribeOfflineDownloads(refresh);
+    return () => {
+      cancelled = true;
+      stop();
+    };
   }, []);
 
   return (

@@ -17,9 +17,13 @@ export function useOfflineDownloadsEnabled(): boolean {
     void loadOfflineDownloadsEnabled(getClient().storage).then((value) => {
       if (!cancelled) setEnabled(value);
     });
-    return subscribeOfflineDownloadsEnabled(() => {
+    const stop = subscribeOfflineDownloadsEnabled(() => {
       setEnabled(getOfflineDownloadsEnabled());
     });
+    return () => {
+      cancelled = true;
+      stop();
+    };
   }, []);
 
   return enabled;

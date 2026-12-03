@@ -43,7 +43,11 @@ export function OfflineDownloadAction({ media }: { media: Media }) {
       });
     };
     refresh();
-    return subscribeOfflineDownloads(refresh);
+    const stop = subscribeOfflineDownloads(refresh);
+    return () => {
+      cancelled = true;
+      stop();
+    };
   }, [enabled, canSave, media.identity]);
 
   if (!enabled || !canSave) return null;
