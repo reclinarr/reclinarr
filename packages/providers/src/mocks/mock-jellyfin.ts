@@ -270,6 +270,10 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
     // no-op
   }
 
+  async hideFromContinueWatching(): Promise<boolean> {
+    return true;
+  }
+
   async refreshLibrary(): Promise<void> {
     // no-op
   }

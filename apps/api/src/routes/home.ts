@@ -174,10 +174,13 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
     const jfContinue = libraryContinue.filter(isPlayableContinue);
     const jfKeys = new Set(jfContinue.map(continueKey));
     // Lists are newest-first — keep the most recently watched episode per series.
-    const mergedContinue = dedupeContinueBySeries([
-      ...jfContinue,
-      ...iptvContinue.filter((m) => isPlayableContinue(m) && !jfKeys.has(continueKey(m))),
-    ]);
+    const mergedContinue = ctx.continueWatchingHide.filterVisible(
+      session.jellyfinUserId,
+      dedupeContinueBySeries([
+        ...jfContinue,
+        ...iptvContinue.filter((m) => isPlayableContinue(m) && !jfKeys.has(continueKey(m))),
+      ]),
+    );
 
     const nextKeys = new Set(
       nextUp.map(

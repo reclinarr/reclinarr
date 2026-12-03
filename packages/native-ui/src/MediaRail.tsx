@@ -26,6 +26,7 @@ export function MediaRail({
   ranked = false,
   onOpen,
   onPlay,
+  onRemoveFromContinueWatching,
   onFocusCard,
   preferFirst = false,
   preferIndex,
@@ -43,6 +44,8 @@ export function MediaRail({
   ranked?: boolean;
   onOpen: (media: Media, index: number) => void;
   onPlay?: (media: Media, index: number) => void;
+  /** Continue Watching hygiene — hide without wiping progress. */
+  onRemoveFromContinueWatching?: (media: Media, index: number) => void;
   onFocusCard?: () => void;
   preferFirst?: boolean;
   /** TV: card that should take D-pad focus on mount (rail starts scrolled to it). */
@@ -161,6 +164,11 @@ export function MediaRail({
                         ? () => onPlay(item, index)
                         : undefined
                     }
+                    onRemoveFromContinueWatching={
+                      onRemoveFromContinueWatching
+                        ? () => onRemoveFromContinueWatching(item, index)
+                        : undefined
+                    }
                   />
                 );
               })
@@ -219,6 +227,11 @@ export function MediaRail({
               onPlay={
                 onPlay && canPlayMedia(item) && item.identity.mediaType !== "tv"
                   ? () => onPlay(item, index)
+                  : undefined
+              }
+              onRemoveFromContinueWatching={
+                onRemoveFromContinueWatching
+                  ? () => onRemoveFromContinueWatching(item, index)
                   : undefined
               }
             />

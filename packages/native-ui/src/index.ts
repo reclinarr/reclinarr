@@ -22,7 +22,7 @@ export { Artwork, artworkUri } from "./Artwork.js";
 export { PosterCard, type PosterCardProps } from "./PosterCard.js";
 export { HScroll } from "./HScroll.js";
 export { Button, PillButton } from "./Button.js";
-export { PlayIcon, DownloadIcon, ChevronDownIcon } from "./icons.js";
+export { PlayIcon, DownloadIcon, ChevronDownIcon, CloseIcon } from "./icons.js";
 export {
   isTvFocused,
   tvFocusFill,
