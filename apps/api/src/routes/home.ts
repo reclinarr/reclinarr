@@ -6,7 +6,7 @@ import type { AppContext } from "../context.js";
 import { isDemoSession, requireAuth } from "../plugins/auth.js";
 import { jellyfinTmdbIndex } from "../db/schema.js";
 import { IptvProgressStore } from "../services/iptv-progress.js";
-import { buildHomeDiscoveryRails } from "../services/catalog-rails.js";
+import { buildHomeDiscoveryRails, buildTop10Rails } from "../services/catalog-rails.js";
 import { applyTmdbArtwork, resolveMediaByTmdb } from "../services/media-enrichment.js";
 import { continueSeriesKey, hydrateContinueWatching } from "../services/home-continue.js";
 
@@ -103,11 +103,12 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
     const { userContext, session } = await requireAuth(req);
     const demo = isDemoSession(ctx, session);
 
-    const [continueWatching, nextUp, recentlyAdded, discoveryRails] = await Promise.all([
+    const [continueWatching, nextUp, recentlyAdded, discoveryRails, top10Rails] = await Promise.all([
       ctx.jellyfin.getContinueWatching(userContext).catch(() => []),
       ctx.jellyfin.getNextUp(userContext).catch(() => []),
       ctx.jellyfin.getRecentlyAdded(userContext).catch(() => []),
       demo ? [] : buildHomeDiscoveryRails(ctx),
+      demo ? [] : buildTop10Rails(ctx),
     ]);
     const [libraryContinue, iptvContinue] = await Promise.all([
       hydrateContinueWatching(ctx, userContext, continueWatching),
@@ -225,14 +226,6 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
         ? [{ id: "mylist", title: "My List", items: myListItems }]
         : [];
 
-    // Top 10 from trending (first page, ranked in the UI).
-    const trendingRail = discoveryRails.find((r) => r.id === "trending");
-    const top10Items = (trendingRail?.items ?? []).slice(0, 10);
-    const top10Rail =
-      top10Items.length >= 3
-        ? [{ id: "top10", title: "Top 10 Today", items: top10Items }]
-        : [];
-
     // Because you watched X — similar to the first Continue Watching title.
     let becauseRail: Array<{ id: string; title: string; items: Media[] }> = [];
     const seed = mergedContinue[0];
@@ -260,8 +253,8 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
       }
     }
 
-    // Keep trending in discovery but prefer Top 10 near the top; drop duplicate trending id if Top 10 present.
-    const discoveryRest = top10Rail.length
+    // Prefer ranked Top 10 near the top; drop mixed trending when type-specific Top 10 is present.
+    const discoveryRest = top10Rails.length
       ? discoveryRails.filter((r) => r.id !== "trending")
       : discoveryRails;
 
@@ -269,7 +262,7 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
       rows: [
         ...personalWithArt.slice(0, 1),
         ...myListRail,
-        ...top10Rail,
+        ...top10Rails,
         ...becauseRail,
         ...personalWithArt.slice(1),
         ...discoveryRest,

@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type TextStyle,
   type ViewStyle,
   type ViewInstance,
 } from "react-native";
@@ -294,6 +295,9 @@ export function PosterCard({
     }).start();
   }, [focused, focusStage, focusScale]);
 
+  const a11yLabel =
+    rank != null ? `${rank}. ${media.metadata.title}` : media.metadata.title;
+
   if (focusStage) {
     return (
       <View
@@ -301,12 +305,19 @@ export function PosterCard({
           width: w,
           height: h,
           marginRight: layout.cardGap,
+          marginLeft: rank != null ? 18 : 0,
           zIndex: focused ? 20 : 0,
           alignItems: "center",
           justifyContent: "center",
           overflow: "visible",
+          position: "relative",
         }}
       >
+        {rank != null ? (
+          <View style={styles.rankBadge}>
+            <Text style={styles.rankText}>{rank}</Text>
+          </View>
+        ) : null}
         <Animated.View
           style={{
             width: w,
@@ -318,7 +329,7 @@ export function PosterCard({
           <Pressable
             ref={focusRef}
             accessibilityRole="button"
-            accessibilityLabel={media.metadata.title}
+            accessibilityLabel={a11yLabel}
             onPress={onPress}
             focusable={focusAllowed}
             hasTVPreferredFocus={preferFocus}
@@ -430,7 +441,7 @@ export function PosterCard({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={media.metadata.title}
+              accessibilityLabel={a11yLabel}
               onPress={onPress}
               style={{
                 width: hot ? pw : w,
@@ -507,11 +518,24 @@ export function PosterCard({
   }
 
   return (
-    <View style={{ width: w, marginRight: layout.cardGap, zIndex: focused ? 3 : 0 }}>
+    <View
+      style={{
+        width: w,
+        marginRight: layout.cardGap,
+        marginLeft: rank != null ? 18 : 0,
+        zIndex: focused ? 3 : 0,
+        position: "relative",
+      }}
+    >
+      {rank != null ? (
+        <View style={styles.rankBadge}>
+          <Text style={styles.rankText}>{rank}</Text>
+        </View>
+      ) : null}
       <Pressable
         ref={focusRef}
         accessibilityRole="button"
-        accessibilityLabel={media.metadata.title}
+        accessibilityLabel={a11yLabel}
         onPress={onPress}
         focusable={focusAllowed}
         hasTVPreferredFocus={preferFocus}
@@ -671,19 +695,26 @@ const styles = StyleSheet.create({
   listMark: { color: "#fff", fontSize: 18, fontWeight: "700", lineHeight: 20 },
   rankBadge: {
     position: "absolute",
-    left: -4,
-    bottom: 4,
+    left: -14,
+    bottom: 0,
     zIndex: 2,
-    minWidth: 36,
-    paddingHorizontal: 4,
+    minWidth: 40,
+    paddingHorizontal: 2,
     pointerEvents: "none",
   },
   rankText: {
     color: "#fff",
-    fontSize: 48,
+    fontSize: 56,
     fontWeight: "900",
-    lineHeight: 48,
+    lineHeight: 56,
+    letterSpacing: -2,
     ...textShadowStyle(0, 2, 8, "rgba(0,0,0,0.9)"),
+    ...(Platform.OS === "web"
+      ? ({
+          WebkitTextStroke: "1.5px rgba(0,0,0,0.9)",
+          paintOrder: "stroke fill",
+        } as TextStyle)
+      : null),
   },
   panelTitle: { color: "#fff", fontSize: 14, fontWeight: "700" },
   panelMeta: { color: "#fff", fontSize: 12, fontWeight: "600", marginTop: 6 },
