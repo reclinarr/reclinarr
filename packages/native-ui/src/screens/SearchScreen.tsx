@@ -3,6 +3,8 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { useQuery } from "@tanstack/react-query";
 import { discoverTrending, home, searchMedia } from "@reclinarr/client";
 import type { Media } from "@reclinarr/shared";
+import { Button } from "../Button.js";
+import { isTvFocused, tvFocusFill } from "../focus.js";
 import { MediaRail } from "../MediaRail.js";
 import { PosterCard } from "../PosterCard.js";
 import { CatalogSkeleton, RailSkeleton } from "../Skeleton.js";
@@ -87,15 +89,36 @@ export function SearchScreen({
                 returnKeyType="search"
                 placeholder="Search movies and series"
                 placeholderTextColor={colors.muted}
+                accessibilityLabel="Search movies and series"
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoFocus
               />
             )}
           </View>
-          {q.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQ("")} style={styles.clearSearch}>
-            <Text style={styles.clearSearchText}>×</Text>
-          </Pressable> : null}
+          {q.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              onPress={() => setQ("")}
+              style={(state) => [
+                styles.clearSearch,
+                state.pressed && { opacity: 0.8 },
+                tv && isTvFocused(state) && tvFocusFill,
+              ]}
+            >
+              {(state) => (
+                <Text
+                  style={[
+                    styles.clearSearchText,
+                    tv && isTvFocused(state) && { color: colors.bg },
+                  ]}
+                >
+                  ×
+                </Text>
+              )}
+            </Pressable>
+          ) : null}
         </View>
         {normalizedQ.length >= 2 && (waitingForInput || (query.isPending && !query.data)) ? (
           <View style={{ marginHorizontal: -layout.pageX }}>
@@ -104,8 +127,10 @@ export function SearchScreen({
         ) : null}
         {normalizedQ.length >= 2 && !waitingForInput && query.isError ? (
           <View style={styles.searchMessage}>
-            <Text style={styles.error}>Search failed: {(query.error as Error).message}</Text>
-            <Pressable accessibilityRole="button" onPress={() => void query.refetch()}><Text style={styles.retry}>Try again</Text></Pressable>
+            <Text accessibilityRole="alert" style={styles.error}>
+              Search failed: {(query.error as Error).message}
+            </Text>
+            <Button label="Try again" showFocusRing={tv} onPress={() => void query.refetch()} />
           </View>
         ) : null}
         {normalizedQ.length >= 2 && !waitingForInput && query.data ? (
@@ -190,7 +215,16 @@ const styles = StyleSheet.create({
   heading: { color: "#fff", fontSize: 32, fontWeight: "700", letterSpacing: -0.4, marginBottom: 16 },
   searchField: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 },
   searchFieldWeb: { maxWidth: 480, marginBottom: 20 },
-  clearSearch: { width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: colors.bg2 },
+  clearSearch: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 6,
+    backgroundColor: colors.bg2,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
   clearSearchText: { color: colors.text, fontSize: 26, lineHeight: 30 },
   search: {
     marginBottom: 0,

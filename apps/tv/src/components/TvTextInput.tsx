@@ -10,6 +10,8 @@ export function TvTextInput({ hasTVPreferredFocus, style, ...props }: TextInputP
   const ref = useRef<TextInputInstance>(null);
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
       hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={() => ref.current?.focus()}
       style={(state) => [styles.wrap, isTvFocused(state) && styles.wrapFocused]}

@@ -313,6 +313,8 @@ export function PosterCard({
         >
           <Pressable
             ref={focusRef}
+            accessibilityRole="button"
+            accessibilityLabel={media.metadata.title}
             onPress={onPress}
             focusable={focusAllowed}
             hasTVPreferredFocus={preferFocus}
@@ -423,6 +425,8 @@ export function PosterCard({
             ]}
           >
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={media.metadata.title}
               onPress={onPress}
               style={{
                 width: hot ? pw : w,
@@ -452,17 +456,21 @@ export function PosterCard({
               >
                 <View style={styles.panelActions}>
                   <Pressable
+                    accessibilityRole="button"
+                    hitSlop={6}
                     onPress={() => {
                       if (onPlay) onPlay();
                       else onPress();
                     }}
                     style={styles.playCircle}
-                    accessibilityLabel="Play"
+                    accessibilityLabel={`Play ${media.metadata.title}`}
                   >
                     <PlayIcon color="#000" size={16} />
                   </Pressable>
                   {listType && listTmdb ? (
                     <Pressable
+                      accessibilityRole="button"
+                      hitSlop={6}
                       onPress={() => toggleList.mutate()}
                       style={styles.infoCircle}
                       accessibilityLabel={onListQuery.data?.onList ? "Remove from My List" : "Add to My List"}
@@ -471,7 +479,13 @@ export function PosterCard({
                     </Pressable>
                   ) : null}
                   <View style={{ flex: 1 }} />
-                  <Pressable onPress={onPress} style={styles.infoCircle} accessibilityLabel="More info">
+                  <Pressable
+                    accessibilityRole="button"
+                    hitSlop={6}
+                    onPress={onPress}
+                    style={styles.infoCircle}
+                    accessibilityLabel={`More info about ${media.metadata.title}`}
+                  >
                     <ChevronDownIcon color="#fff" size={14} />
                   </Pressable>
                 </View>
@@ -492,6 +506,8 @@ export function PosterCard({
     <View style={{ width: w, marginRight: layout.cardGap, zIndex: focused ? 3 : 0 }}>
       <Pressable
         ref={focusRef}
+        accessibilityRole="button"
+        accessibilityLabel={media.metadata.title}
         onPress={onPress}
         focusable={focusAllowed}
         hasTVPreferredFocus={preferFocus}

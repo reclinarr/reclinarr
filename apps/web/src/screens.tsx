@@ -314,8 +314,8 @@ export function PlayerScreen() {
   if (error) {
     return (
       <View style={styles.playerFallback}>
-        <Text style={styles.copy}>{error}</Text>
-        <Pressable style={styles.btn} onPress={leave}>
+        <Text accessibilityRole="alert" style={styles.copy}>{error}</Text>
+        <Pressable accessibilityRole="button" style={styles.btn} onPress={leave}>
           <Text style={styles.btnText}>Back</Text>
         </Pressable>
       </View>
@@ -394,6 +394,7 @@ export function SettingsScreen({ username }: { username: string }) {
           </>
         ) : null}
         <Pressable
+          accessibilityRole="button"
           style={[styles.btn, styles.danger, styles.signOut]}
           onPress={async () => {
             try {
@@ -437,6 +438,8 @@ const styles = StyleSheet.create({
   btn: {
     backgroundColor: colors.bg2,
     padding: 14,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 8,
   },
   danger: { backgroundColor: colors.danger },

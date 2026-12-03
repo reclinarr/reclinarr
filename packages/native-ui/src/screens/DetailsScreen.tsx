@@ -495,6 +495,7 @@ function SeasonDownloadPicker({
           icon="download"
           label={episodeCount ? `Cache ${episodeCount} episode${episodeCount === 1 ? "" : "s"}` : "Pick a season"}
           tone="light"
+          disabled={!episodeCount}
           onPress={() => {
             if (episodeCount) onConfirm();
           }}
@@ -1134,9 +1135,21 @@ export function DetailsScreen({
       onCancel={() => setSeasonPickerOpen(false)}
     />
   ) : null;
-  const actionError = play.error ?? playEpisode.error ?? requestFlow.error ?? titleDownload.error ??
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => cancelAcquisition(id),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+
+  const actionError =
+    play.error ??
+    playEpisode.error ??
+    requestFlow.error ??
+    titleDownload.error ??
     downloadSeasons.error ??
-    downloadTitle.error ?? downloadEpisode.error ?? toggleList.error;
+    downloadTitle.error ??
+    downloadEpisode.error ??
+    toggleList.error ??
+    cancelMutation.error;
   const actionErrorText = actionError instanceof Error ? actionError.message : null;
   const availabilityLabel =
     actionMedia && !iptvResolving && !resolvingEpisodes ? cardAvailabilityLabel(actionMedia) : null;
@@ -1176,6 +1189,9 @@ export function DetailsScreen({
           {!web ? <Text style={styles.title}>Play</Text> : null}
           <View style={styles.epRow} collapsable={false}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Play ${media.metadata.title}`}
+              accessibilityState={{ disabled: playbackDisabled }}
               onPress={() => {
                 if (playbackDisabled) return;
                 play.mutate();
@@ -1264,6 +1280,9 @@ export function DetailsScreen({
               web ? (
                 <Pressable
                   key={s}
+                  accessibilityRole="button"
+                  accessibilityLabel={seasonLabel(s)}
+                  accessibilityState={{ selected: season === s }}
                   onPress={() => setSeason(s)}
                   style={(state) => [
                     styles.seasonPill,
@@ -1322,6 +1341,9 @@ export function DetailsScreen({
               collapsable={false}
             >
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Play episode ${ep.episodeNumber}: ${ep.title}`}
+                accessibilityState={{ disabled: playBlocked }}
                 onPress={() => {
                   if (playBlocked) return;
                   playEpisode.mutate(ep);
@@ -1394,17 +1416,22 @@ export function DetailsScreen({
     const vw = layout.width ?? 1200;
     const vh = layout.height ?? 800;
     // Netflix-style floating card: ~980px wide, ~90% tall, even gutters, centered.
-    const marginX = Math.round(Math.max(24, Math.min(56, vw * 0.045)));
-    const marginY = Math.round(Math.max(20, Math.min(40, vh * 0.045)));
+    const marginX = vw < 560 ? 12 : Math.round(Math.max(24, Math.min(56, vw * 0.045)));
+    const marginY = vw < 560 ? 14 : Math.round(Math.max(20, Math.min(40, vh * 0.045)));
     const modalW = Math.min(980, vw - marginX * 2);
     const modalH = Math.min(vh - marginY * 2, Math.round(vh * 0.9));
-    const heroH = Math.min(Math.round(modalW * 0.4), Math.round(modalH * 0.4), 380);
+    const narrowModal = modalW < 560;
+    const modalPadX = narrowModal ? 16 : 28;
+    const heroH = narrowModal
+      ? Math.max(220, Math.round(modalW * 0.56))
+      : Math.min(Math.round(modalW * 0.4), Math.round(modalH * 0.4), 380);
     const close = () => nav.goBack?.();
     return (
       <View style={[styles.modalRoot, { paddingHorizontal: marginX, paddingVertical: marginY }]}>
         <Pressable
           style={styles.modalDim}
           onPress={close}
+          accessibilityRole="button"
           accessibilityLabel="Dismiss"
           // TV: keep D-pad inside the card — dim is click-to-dismiss on pointer only.
           focusable={!tv}
@@ -1418,21 +1445,26 @@ export function DetailsScreen({
           >
             {showSkeleton ? <DetailsModalSkeleton backdropH={heroH} /> : null}
             {details.isError ? (
-              <Text style={[styles.error, { paddingHorizontal: 28, marginTop: 48 }]}>
-                {(details.error as Error).message}
-              </Text>
+              <View style={{ paddingHorizontal: modalPadX, marginTop: 56, gap: 12 }}>
+                <Text accessibilityRole="alert" style={styles.error}>
+                  {(details.error as Error).message}
+                </Text>
+                <Button label="Try again" showFocusRing={tv} onPress={() => void details.refetch()} />
+              </View>
             ) : null}
             {media ? (
               <>
-                <View style={{ height: heroH, justifyContent: "flex-end" }}>
+                <View style={{ minHeight: heroH, justifyContent: "flex-end", paddingTop: 56 }}>
                   <Artwork
                     url={media.metadata.backdropUrl || media.metadata.posterUrl}
                     maxWidth={1200}
                     style={styles.webBackdrop}
                   />
                   <Shade kind="details-bottom" style={styles.webShade} />
-                  <View style={{ paddingHorizontal: 28, paddingBottom: 18, maxWidth: 640, zIndex: 2 }}>
-                    <Text style={styles.modalTitle}>{media.metadata.title}</Text>
+                  <View style={{ paddingHorizontal: modalPadX, paddingBottom: 18, maxWidth: 640, zIndex: 2 }}>
+                    <Text style={[styles.modalTitle, narrowModal && styles.modalTitleNarrow]}>
+                      {media.metadata.title}
+                    </Text>
                     <View style={styles.webActions}>
                       {requestAction ? (
                         <PillButton
@@ -1504,10 +1536,10 @@ export function DetailsScreen({
                     </View>
                   </View>
                 </View>
-                <View style={[styles.webBody, { paddingHorizontal: 28 }]}>
+                <View style={[styles.webBody, { paddingHorizontal: modalPadX }]}>
                   {seasonPicker}
-                  <View style={styles.webColumns}>
-                    <View style={{ flex: 1.45, maxWidth: 640 }}>
+                  <View style={[styles.webColumns, narrowModal && styles.webColumnsNarrow]}>
+                    <View style={narrowModal ? undefined : { flex: 1.45, maxWidth: 640 }}>
                       <Text style={styles.webMeta}>
                         {[
                           media.metadata.year,
@@ -1546,9 +1578,10 @@ export function DetailsScreen({
                         (acquisition.data?.item.state === "downloading" ||
                           acquisition.data?.item.state === "queued") ? (
                           <Button
-                            label="Stop caching"
+                            label={cancelMutation.isPending ? "Stopping…" : "Stop caching"}
                             variant="ghost"
-                            onPress={() => cancelAcquisition(acquisitionId)}
+                            disabled={cancelMutation.isPending}
+                            onPress={() => cancelMutation.mutate(acquisitionId)}
                           />
                         ) : null}
                       </View>
@@ -1558,7 +1591,7 @@ export function DetailsScreen({
                       isTv={isTv}
                       factStyle={styles.webFact}
                       labelStyle={styles.webFactLabel}
-                      style={{ flex: 0.9, minWidth: 180, gap: 6 }}
+                      style={narrowModal ? { gap: 6 } : { flex: 0.9, minWidth: 180, gap: 6 }}
                     />
                   </View>
                   {episodesBlock}
@@ -1568,14 +1601,14 @@ export function DetailsScreen({
                     isTv={isTv}
                   />
                   {similarQuery.isPending ? (
-                    <View style={{ marginTop: 28, marginHorizontal: -28, paddingLeft: 28, gap: 10 }}>
+                    <View style={{ marginTop: 28, marginHorizontal: -modalPadX, paddingLeft: modalPadX, gap: 10 }}>
                       <SkeletonBlock width={150} height={20} />
                       <View style={{ flexDirection: "row", gap: 10 }}>
                         {[0, 1, 2, 3, 4].map((i) => <SkeletonBlock key={i} width={140} height={190} />)}
                       </View>
                     </View>
                   ) : (similarQuery.data?.items?.length ?? 0) > 0 ? (
-                    <View style={{ marginTop: 28, marginHorizontal: -28 }}>
+                    <View style={{ marginTop: 28, marginHorizontal: -modalPadX }}>
                       <MediaRail
                         title="More Like This"
                         items={similarQuery.data!.items}
@@ -1600,6 +1633,7 @@ export function DetailsScreen({
           </ScrollView>
           <Pressable
             onPress={close}
+            accessibilityRole="button"
             style={(state) => [
               styles.modalClose,
               tv && isTvFocused(state) && styles.modalCloseFocused,
@@ -1632,6 +1666,7 @@ export function DetailsScreen({
 
   const back = (
     <Pressable
+      accessibilityRole="button"
       accessibilityLabel="Back"
       onPress={() => nav.goBack?.()}
       style={({ pressed, focused }) => [
@@ -1655,10 +1690,13 @@ export function DetailsScreen({
           </View>
         ) : null}
         {details.isError ? (
-          <>
+          <View style={{ gap: 12 }}>
             <View style={styles.backRow}>{back}</View>
-            <Text style={styles.error}>{(details.error as Error).message}</Text>
-          </>
+            <Text accessibilityRole="alert" style={styles.error}>
+              {(details.error as Error).message}
+            </Text>
+            <Button label="Try again" showFocusRing={tv} onPress={() => void details.refetch()} />
+          </View>
         ) : null}
         {media ? (
           <>
@@ -1725,10 +1763,11 @@ export function DetailsScreen({
               {!demo && acquisitionId &&
               (acquisition.data?.item.state === "downloading" || acquisition.data?.item.state === "queued") ? (
                 <Button
-                  label="Stop caching"
+                  label={cancelMutation.isPending ? "Stopping…" : "Stop caching"}
                   variant="ghost"
+                  disabled={cancelMutation.isPending}
                   showFocusRing={tv}
-                  onPress={() => cancelAcquisition(acquisitionId)}
+                  onPress={() => cancelMutation.mutate(acquisitionId)}
                 />
               ) : null}
             </View>
@@ -1825,7 +1864,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 18 },
   facts: { marginTop: 12, gap: 6 },
   fact: { color: colors.text, fontSize: 13, lineHeight: 19 },
-  factLabel: { color: "#777" },
+  factLabel: { color: "#9e9e9e" },
   error: { color: colors.danger, marginTop: 8 },
   seasons: { marginTop: 24 },
   seasonRow: { marginBottom: 12 },
@@ -1871,14 +1910,18 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: -0.4,
   },
+  modalTitleNarrow: {
+    fontSize: 24,
+    lineHeight: 28,
+  },
   modalClose: {
     position: "absolute",
-    top: 14,
-    right: 14,
+    top: 12,
+    right: 12,
     zIndex: 5,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: "#181818",
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.45)",
@@ -1908,9 +1951,10 @@ const styles = StyleSheet.create({
   modalCloseBarFocused: { backgroundColor: "#000" },
   webBackdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   webShade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none" },
-  webActions: { flexDirection: "row", gap: 10, marginTop: 14 },
+  webActions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 14 },
   webBody: { marginTop: 4, backgroundColor: "#181818" },
   webColumns: { flexDirection: "row", gap: 28, flexWrap: "wrap" },
+  webColumnsNarrow: { flexDirection: "column", gap: 16 },
   webMeta: { color: "#fff", fontWeight: "600", fontSize: 15 },
   webTagline: {
     color: "rgba(255,255,255,0.72)",
@@ -1923,7 +1967,7 @@ const styles = StyleSheet.create({
   webResumeEpTitle: { color: "#fff", fontWeight: "400" },
   webOverview: { color: "#fff", fontSize: 15, lineHeight: 22, marginTop: 10 },
   webFact: { color: "#fff", fontSize: 13, lineHeight: 19 },
-  webFactLabel: { color: "#777" },
+  webFactLabel: { color: "#9e9e9e" },
   webSection: { color: "#fff", fontSize: 22, fontWeight: "700", marginBottom: 12 },
   castSection: { marginTop: 28 },
   castSectionTitle: {
@@ -1945,7 +1989,9 @@ const styles = StyleSheet.create({
   castRole: { color: colors.muted, fontSize: 11, marginTop: 2 },
   seasonPill: {
     paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingVertical: 8,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 999,
     marginRight: 8,
     borderWidth: 2,
@@ -2018,13 +2064,13 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.02 }],
   },
   epDownloadBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "center",
     flexShrink: 0,
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 2,
     borderColor: "transparent",
   },

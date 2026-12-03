@@ -231,6 +231,8 @@ export function PlayerScreen({
   const [subIndex, setSubIndex] = useState<number | null>(null);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>(source.subtitles ?? []);
   const [menu, setMenu] = useState<"none" | "subs" | "speed" | "episodes">("none");
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
   const [episodeItems, setEpisodeItems] = useState<EpisodeListItem[]>([]);
   const [episodeSeasons, setEpisodeSeasons] = useState<number[]>([]);
   const [episodeSeason, setEpisodeSeason] = useState<number | null>(null);
@@ -869,7 +871,7 @@ export function PlayerScreen({
 
       if (e.key === "Escape" || e.key === "BrowserBack") {
         e.preventDefault();
-        if (menu !== "none") {
+        if (menuRef.current !== "none") {
           setMenu("none");
           reveal(true);
           return;
@@ -1702,14 +1704,15 @@ export function PlayerScreen({
                   hasTVPreferredFocus={Platform.isTV}
                   onFocus={() => onChromeFocusChange(true)}
                   onBlur={() => onChromeFocusChange(false)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: subIndex === null }}
                   onPress={() => {
                     setSubIndex(null);
                     saveSubtitles({ mode: "off" });
                     trackFeature("subtitle_change");
                     setMenu("none");
                   }}
-                  style={(state) => [styles.menuRow, isTvFocused(state) && styles.menuRowFocused]}
-                  accessibilityRole="button"
+                  style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                 >
                   <Text style={[styles.menuItem, subIndex === null && styles.menuItemActive]}>Off</Text>
                 </Pressable>
@@ -1718,14 +1721,15 @@ export function PlayerScreen({
                     key={`${t.language}-${i}`}
                     onFocus={() => onChromeFocusChange(true)}
                     onBlur={() => onChromeFocusChange(false)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: subIndex === i }}
                     onPress={() => {
                       setSubIndex(i);
                       saveSubtitles(subtitlePrefForTrack(t));
                       trackFeature("subtitle_change");
                       setMenu("none");
                     }}
-                    style={(state) => [styles.menuRow, isTvFocused(state) && styles.menuRowFocused]}
-                    accessibilityRole="button"
+                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                   >
                     <Text style={[styles.menuItem, subIndex === i && styles.menuItemActive]}>
                       {t.label || t.language || `Track ${i + 1}`}
@@ -1744,9 +1748,10 @@ export function PlayerScreen({
                     hasTVPreferredFocus={Platform.isTV && i === 0}
                     onFocus={() => onChromeFocusChange(true)}
                     onBlur={() => onChromeFocusChange(false)}
-                    onPress={() => applyRate(r)}
-                    style={(state) => [styles.menuRow, isTvFocused(state) && styles.menuRowFocused]}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: rate === r }}
+                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
+                    onPress={() => applyRate(r)}
                   >
                     <Text style={[styles.menuItem, rate === r && styles.menuItemActive]}>
                       {r === 1 ? "Normal" : `${r}x`}
@@ -1767,14 +1772,15 @@ export function PlayerScreen({
                         hasTVPreferredFocus={Platform.isTV && i === 0}
                         onFocus={() => onChromeFocusChange(true)}
                         onBlur={() => onChromeFocusChange(false)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: episodeSeason === s }}
+                        accessibilityLabel={s === 0 ? "Specials" : `Season ${s}`}
                         onPress={() => setEpisodeSeason(s)}
                         style={(state) => [
                           styles.seasonPill,
                           episodeSeason === s && styles.seasonPillActive,
-                          isTvFocused(state) && styles.menuRowFocused,
+                          isTvFocused(state) && tvFocusHighlight,
                         ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={s === 0 ? "Specials" : `Season ${s}`}
                       >
                         <Text
                           style={[
@@ -1798,6 +1804,8 @@ export function PlayerScreen({
                       return (
                         <Pressable
                           key={`${ep.seasonNumber}-${ep.episodeNumber}`}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: current, disabled: episodeBusy || !canPlayMedia(ep) }}
                           disabled={episodeBusy || !canPlayMedia(ep)}
                           hasTVPreferredFocus={
                             Platform.isTV && episodeSeasons.length <= 1 && i === 0
@@ -1807,9 +1815,8 @@ export function PlayerScreen({
                           onPress={() => void playEpisodeItem(ep)}
                           style={(state) => [
                             styles.episodeRow,
-                            isTvFocused(state) && styles.menuRowFocused,
+                            isTvFocused(state) && styles.menuBtnFocused,
                           ]}
-                          accessibilityRole="button"
                         >
                           <Artwork
                             url={ep.stillUrl}
@@ -1840,10 +1847,11 @@ export function PlayerScreen({
       ) : null}
 
       {error ? (
-        <View style={styles.errorBox} accessibilityRole="alert">
-          <Text style={styles.errorText}>{error}</Text>
+        <View style={styles.errorBox}>
+          <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
           {isLive && params.channelUuid && !isNonRecoverableLiveError(error) ? (
             <Pressable
+              accessibilityRole="button"
               hasTVPreferredFocus={Platform.isTV}
               onFocus={() => onChromeFocusChange(true)}
               onBlur={() => onChromeFocusChange(false)}
@@ -1853,26 +1861,24 @@ export function PlayerScreen({
               }}
               style={(state) => [
                 styles.errorCloseBtn,
-                isTvFocused(state) && styles.menuRowFocused,
+                isTvFocused(state) && tvFocusHighlight,
               ]}
-              accessibilityRole="button"
             >
               <Text style={styles.errorClose}>Try again</Text>
             </Pressable>
           ) : null}
           <Pressable
+            accessibilityRole="button"
             hasTVPreferredFocus={
-              Platform.isTV &&
-              !(isLive && params.channelUuid && !isNonRecoverableLiveError(error))
+              Platform.isTV && !(isLive && params.channelUuid && !isNonRecoverableLiveError(error))
             }
             onFocus={() => onChromeFocusChange(true)}
             onBlur={() => onChromeFocusChange(false)}
             onPress={handleClose}
             style={(state) => [
               styles.errorCloseBtn,
-              isTvFocused(state) && styles.menuRowFocused,
+              isTvFocused(state) && tvFocusHighlight,
             ]}
-            accessibilityRole="button"
           >
             <Text style={styles.errorClose}>Close</Text>
           </Pressable>
@@ -2098,38 +2104,45 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(20,20,20,0.95)",
     borderRadius: 4,
     paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     minWidth: 180,
-    gap: 4,
+    gap: 2,
   },
   menuHeading: {
     color: "rgba(255,255,255,0.72)",
     fontSize: 12,
     fontWeight: "600",
     marginBottom: 6,
+    paddingHorizontal: 6,
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
-  menuRow: {
+  menuBtn: {
     minHeight: 44,
     justifyContent: "center",
-    paddingHorizontal: 8,
-    marginHorizontal: -8,
+    paddingHorizontal: 6,
     borderRadius: 4,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
-  menuRowFocused: {
+  menuBtnFocused: {
     backgroundColor: "rgba(255,255,255,0.16)",
+    borderColor: colors.focus,
   },
   menuItem: { color: "#fff", fontSize: 15, paddingVertical: 6 },
   menuItemActive: { color: colors.accent, fontWeight: "700" },
-  episodesMenu: { minWidth: 320, maxWidth: 400, maxHeight: 320 },
-  seasonRow: { marginBottom: 8, maxHeight: 36 },
+  episodesMenu: { minWidth: 320, maxWidth: 400, maxHeight: 340 },
+  seasonRow: { marginBottom: 8, maxHeight: 46 },
   seasonPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 40,
+    justifyContent: "center",
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.12)",
     marginRight: 8,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
   seasonPillActive: { backgroundColor: "#fff" },
   seasonPillText: { color: "#fff", fontSize: 12, fontWeight: "600" },
@@ -2140,6 +2153,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
   episodeStill: {
     width: 96,
@@ -2162,10 +2179,14 @@ const styles = StyleSheet.create({
   autoplayText: { color: "#fff", fontSize: 18, fontWeight: "600" },
   errorText: { color: colors.danger, fontSize: 16, textAlign: "center", maxWidth: 420 },
   errorCloseBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 4,
     backgroundColor: "rgba(255,255,255,0.15)",
+    borderWidth: 2,
+    borderColor: "transparent",
   },
   errorClose: { color: "#fff", fontWeight: "700", fontSize: 15 },
 });
