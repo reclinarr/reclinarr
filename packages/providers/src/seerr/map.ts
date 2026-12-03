@@ -189,10 +189,19 @@ export function mapMediaInfoToRequestAvailability(
   };
 }
 
-function mapDownloadProgress(
+/** Sum Radarr/Sonarr queue byte totals. Optionally keep only one SxxExx. */
+export function mapDownloadProgress(
   items: SeerrMediaInfo["downloadStatus"],
+  episode?: { seasonNumber: number; episodeNumber: number },
 ): RequestAvailability["downloadProgress"] {
-  const sized = (items ?? []).filter((item) => typeof item.size === "number" && item.size > 0);
+  const sized = (items ?? []).filter((item) => {
+    if (typeof item.size !== "number" || item.size <= 0) return false;
+    if (!episode) return true;
+    return (
+      item.episode?.seasonNumber === episode.seasonNumber &&
+      item.episode?.episodeNumber === episode.episodeNumber
+    );
+  });
   if (!sized.length) return undefined;
   let totalBytes = 0;
   let bytesLeft = 0;
@@ -309,17 +318,42 @@ export function mapSeerrEpisodeToMedia(
   seriesTmdbId: number,
   seasonNumber: number,
   seasonStatus?: number,
+  /** Series-level Sonarr queue from Seerr mediaInfo.downloadStatus. */
+  seriesDownloadStatus?: SeerrMediaInfo["downloadStatus"],
 ): Media {
+  const resolvedSeason = episode.seasonNumber ?? seasonNumber;
+  const episodeNumber = episode.episodeNumber;
+  const episodeProgress = mapDownloadProgress(seriesDownloadStatus, {
+    seasonNumber: resolvedSeason,
+    episodeNumber,
+  });
+  // Prefer episode queue progress; otherwise inherit season request/media status.
+  // Season PARTIALLY_AVAILABLE is not episode-specific — keep those rows as
+  // PROCESSING so undownloaded episodes do not flash "Almost ready".
+  const inheritedSeasonStatus =
+    seasonStatus === SeerrMediaStatus.PARTIALLY_AVAILABLE
+      ? SeerrMediaStatus.PROCESSING
+      : seasonStatus;
   const seerrAvail = mapMediaInfoToRequestAvailability(
-    seasonStatus != null ? { status: seasonStatus } : null,
+    episodeProgress
+      ? {
+          status: SeerrMediaStatus.PROCESSING,
+          downloadStatus: seriesDownloadStatus?.filter(
+            (item) =>
+              item.episode?.seasonNumber === resolvedSeason &&
+              item.episode?.episodeNumber === episodeNumber,
+          ),
+        }
+      : inheritedSeasonStatus != null
+        ? { status: inheritedSeasonStatus }
+        : null,
   );
   const availability = [seerrAvail];
-  const episodeNumber = episode.episodeNumber;
   return {
     identity: {
       tmdbId: seriesTmdbId,
       mediaType: "episode",
-      seasonNumber: episode.seasonNumber ?? seasonNumber,
+      seasonNumber: resolvedSeason,
       episodeNumber,
     },
     metadata: {

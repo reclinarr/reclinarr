@@ -51,6 +51,87 @@ describe("seerr map", () => {
     expect(mapMediaInfoToRequestAvailability({ status: SeerrMediaStatus.PROCESSING }).downloadProgress).toBeUndefined();
   });
 
+  it("maps Sonarr queue progress onto the matching episode only", () => {
+    const downloadStatus = [
+      {
+        size: 2000,
+        sizeLeft: 500,
+        estimatedCompletionTime: "2026-12-03T02:00:00Z",
+        episode: { seasonNumber: 1, episodeNumber: 3 },
+      },
+      {
+        size: 1000,
+        sizeLeft: 1000,
+        episode: { seasonNumber: 1, episodeNumber: 4 },
+      },
+    ];
+    const downloading = mapSeerrEpisodeToMedia(
+      { name: "Cat's in the Bag…", episodeNumber: 3, seasonNumber: 1, stillPath: "/e3.jpg" },
+      1396,
+      1,
+      SeerrMediaStatus.PROCESSING,
+      downloadStatus,
+    );
+    const sibling = mapSeerrEpisodeToMedia(
+      { name: "…And the Bag's in the River", episodeNumber: 4, seasonNumber: 1 },
+      1396,
+      1,
+      SeerrMediaStatus.PROCESSING,
+      downloadStatus,
+    );
+    const idle = mapSeerrEpisodeToMedia(
+      { name: "Pilot", episodeNumber: 1, seasonNumber: 1 },
+      1396,
+      1,
+      SeerrMediaStatus.PROCESSING,
+      downloadStatus,
+    );
+    expect(downloading.availability[0]).toMatchObject({
+      provider: "seerr",
+      requestable: false,
+      mediaStatus: "PROCESSING",
+      downloadProgress: {
+        totalBytes: 2000,
+        bytesLeft: 500,
+        estimatedCompletionTime: "2026-12-03T02:00:00Z",
+      },
+    });
+    expect(sibling.availability[0]).toMatchObject({
+      provider: "seerr",
+      downloadProgress: { totalBytes: 1000, bytesLeft: 1000 },
+    });
+    expect(idle.availability[0]?.downloadProgress).toBeUndefined();
+    expect(idle.availability[0]).toMatchObject({ mediaStatus: "PROCESSING", requestable: false });
+  });
+
+  it("does not mark every episode Almost-ready for a partially available season", () => {
+    const media = mapSeerrEpisodeToMedia(
+      { name: "Not grabbed yet", episodeNumber: 5, seasonNumber: 1 },
+      1396,
+      1,
+      SeerrMediaStatus.PARTIALLY_AVAILABLE,
+      [],
+    );
+    expect(media.availability[0]).toMatchObject({
+      mediaStatus: "PROCESSING",
+      requestable: false,
+    });
+    expect(media.availability[0]?.downloadProgress).toBeUndefined();
+  });
+
+  it("marks episodes Almost-ready when the whole season is AVAILABLE", () => {
+    const media = mapSeerrEpisodeToMedia(
+      { name: "Landed", episodeNumber: 1, seasonNumber: 1 },
+      1396,
+      1,
+      SeerrMediaStatus.AVAILABLE,
+    );
+    expect(media.availability[0]).toMatchObject({
+      mediaStatus: "AVAILABLE",
+      requestable: false,
+    });
+  });
+
   it("maps movie search results", () => {
     const media = mapSearchResultToMedia({
       id: 550,

@@ -109,17 +109,54 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }
 
   async listTvEpisodes(tmdbId: number): Promise<Media[]> {
-    return [1, 2].map((episodeNumber) =>
-      withAction({
+    const key = `tv:${tmdbId}`;
+    const state = this.requested.get(key);
+    return [1, 2].map((episodeNumber) => {
+      let seerr: SeerrAvail = { provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" };
+      if (state) {
+        const elapsed = Date.now() - state.requestedAt;
+        if (elapsed < 2_000) {
+          seerr = {
+            provider: "seerr",
+            requestable: false,
+            mediaStatus: "PENDING",
+            requestStatus: "PENDING",
+          };
+        } else if (elapsed < 12_000) {
+          // Stagger episode progress so S1E1 leads S1E2 (Seerr/Sonarr-like).
+          const lead = episodeNumber === 1 ? 0 : 1_500;
+          const percent = Math.min(
+            95,
+            Math.max(5, state.percent + Math.floor(Math.max(0, elapsed - lead) / 200)),
+          );
+          const totalBytes = 1_000_000;
+          const bytesLeft = Math.round(totalBytes * (1 - percent / 100));
+          seerr = {
+            provider: "seerr",
+            requestable: false,
+            mediaStatus: "PROCESSING",
+            requestStatus: "APPROVED",
+            downloadProgress: { totalBytes, bytesLeft },
+          };
+        } else {
+          seerr = {
+            provider: "seerr",
+            requestable: false,
+            mediaStatus: "AVAILABLE",
+            requestStatus: "COMPLETED",
+          };
+        }
+      }
+      return withAction({
         identity: { tmdbId, mediaType: "episode", seasonNumber: 1, episodeNumber },
         metadata: {
           title: `Episode ${episodeNumber}`,
           overview: "Mock Seerr episode",
         },
-        availability: [{ provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" }],
+        availability: [seerr],
         preferredAction: "NONE",
-      }),
-    );
+      });
+    });
   }
 
   async getSimilar(mediaType: "movie" | "tv", _tmdbId: number): Promise<Media[]> {
