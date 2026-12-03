@@ -66,6 +66,11 @@ export interface PlaybackProvider extends MediaProvider {
        * (single URL) so native players are not stuck on HLS segment auth.
        */
       deviceProfile?: "web" | "ios" | "android";
+      /**
+       * Prefer a single progressive file URL (DirectPlay / DirectStream) for
+       * device offline downloads — never HLS playlists.
+       */
+      forOfflineDownload?: boolean;
     },
   ): Promise<PlaybackSource | null>;
   reportProgress(

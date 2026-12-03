@@ -25,6 +25,7 @@ export type RootStackParamList = {
   Details: DetailsParams;
   Player: PlayParams;
   Downloads: undefined;
+  OfflineDownloads: undefined;
   Requests: undefined;
   Profile: undefined;
 };

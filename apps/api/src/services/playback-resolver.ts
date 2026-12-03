@@ -59,6 +59,8 @@ export class PlaybackResolver {
       videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
       settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
       deviceProfile?: "web" | "ios" | "android";
+      /** Prefer progressive DirectPlay/DirectStream for device offline downloads. */
+      forOfflineDownload?: boolean;
       /** Demo accounts: Jellyfin library only — never IPTV playback or cache downloads. */
       libraryOnly?: boolean;
     },
@@ -164,6 +166,7 @@ export class PlaybackResolver {
       videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
       settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
       deviceProfile?: "web" | "ios" | "android";
+      forOfflineDownload?: boolean;
       /** Demo accounts: Jellyfin library only — never IPTV playback or cache downloads. */
       libraryOnly?: boolean;
     },
@@ -203,16 +206,20 @@ export class PlaybackResolver {
             videoQuality: opts?.videoQuality,
             settingsMaxQuality: opts?.settingsMaxQuality,
             deviceProfile: opts?.deviceProfile,
+            forOfflineDownload: opts?.forOfflineDownload,
           });
           if (source) return { status: "ready", source };
           // Local item failed to resolve — do not open IPTV for it.
           return null;
         }
       } catch {
-        if (skipIptv) return null;
+        if (skipIptv || opts?.forOfflineDownload) return null;
         // continue to cache / Dispatcharr
       }
     }
+
+    // Offline downloads are Jellyfin-library only.
+    if (opts?.forOfflineDownload) return null;
 
     // 2) Local cache already playable
     const readyCache = await this.cachePlaybackSource(userContext, identity);

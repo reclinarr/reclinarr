@@ -392,12 +392,14 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       videoQuality?: VideoQuality;
       settingsMaxQuality?: VideoQuality;
       deviceProfile?: "web" | "ios" | "android";
+      forOfflineDownload?: boolean;
     },
   ): Promise<PlaybackSource | null> {
     const itemId = identity.jellyfinItemId;
     if (!itemId) return null;
     const deviceProfile = opts?.deviceProfile ?? "web";
     const native = deviceProfile === "ios" || deviceProfile === "android";
+    const forOffline = Boolean(opts?.forOfflineDownload);
 
     const item = await this.getByJellyfinItemId(userContext, itemId);
     const jellyfinAvail = item?.availability.find((a) => a.provider === "jellyfin");
@@ -467,15 +469,22 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
     }
 
     const playSessionId = data.PlaySessionId;
-    let playMethod = native
-      ? resolvePlayMethodForNative(source)
-      : resolvePlayMethodForBrowser(source);
+    let playMethod = forOffline
+      ? source.SupportsDirectPlay
+        ? ("DirectPlay" as const)
+        : source.SupportsDirectStream
+          ? ("DirectStream" as const)
+          : ("Transcode" as const)
+      : native
+        ? resolvePlayMethodForNative(source)
+        : resolvePlayMethodForBrowser(source);
     const requestedAudio = audioStreamIndex;
     const defaultAudio = source.DefaultAudioStreamIndex ?? undefined;
     // DirectPlay streams the full file; browsers pick their own default audio and
     // ignore AudioStreamIndex on static URLs. Force remux/transcode when the user
     // selects a non-default track so Jellyfin emits only that stream.
     if (
+      !forOffline &&
       requestedAudio != null &&
       playMethod === "DirectPlay" &&
       (defaultAudio == null || requestedAudio !== defaultAudio)
@@ -490,6 +499,17 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
         else if (source.SupportsDirectStream || source.SupportsTranscoding) {
           playMethod = source.SupportsDirectStream ? "DirectStream" : "Transcode";
         }
+      }
+    }
+    // Offline downloads need one progressive file — never an HLS playlist.
+    if (forOffline && playMethod === "Transcode") {
+      if (source.SupportsDirectStream) playMethod = "DirectStream";
+      else if (source.SupportsDirectPlay) playMethod = "DirectPlay";
+      else {
+        throw new ProviderError(
+          "This title only offers HLS/transcode — offline download needs a progressive file",
+          { code: "unavailable", provider: "jellyfin" },
+        );
       }
     }
     const isHls =
@@ -575,6 +595,13 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       sourceHeight,
       settingsMax,
     });
+
+    if (forOffline && isHls) {
+      throw new ProviderError("This title only offers HLS — offline download needs a progressive file", {
+        code: "unavailable",
+        provider: "jellyfin",
+      });
+    }
 
     return {
       provider: "jellyfin",

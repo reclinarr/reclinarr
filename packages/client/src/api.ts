@@ -78,6 +78,7 @@ const TELEMETRY_PROPERTIES: Record<string, Set<string>> = {
 export const TELEMETRY_FEATURES = [
   "request",
   "download",
+  "offline_download",
   "my_list_add",
   "my_list_remove",
   "live_favourite",
@@ -927,6 +928,7 @@ export class ReclinarrClient {
       /** Settings default — caps the quality ladder returned on the source. */
       settingsMaxQuality?: VideoQuality;
       deviceProfile?: "web" | "ios" | "android";
+      forOfflineDownload?: boolean;
     },
   ) {
     return this.request<PlaybackResolveResult>("/api/playback/resolve", {
@@ -941,8 +943,30 @@ export class ReclinarrClient {
         videoQuality: opts?.videoQuality,
         settingsMaxQuality: opts?.settingsMaxQuality,
         deviceProfile: opts?.deviceProfile,
+        forOfflineDownload: opts?.forOfflineDownload,
       }),
     });
+  }
+
+  /** Progressive Jellyfin source for mobile offline downloads. */
+  async resolveOfflineDownload(
+    identity: MediaIdentity,
+    opts?: { deviceProfile?: "ios" | "android" },
+  ): Promise<PlaybackSource> {
+    const result = await this.resolvePlayback(identity, {
+      deviceProfile: opts?.deviceProfile,
+      forOfflineDownload: true,
+    });
+    if (result.status !== "ready") {
+      throw new Error("Offline download needs a ready Jellyfin library file");
+    }
+    if (result.source.hls) {
+      throw new Error("This title only streams as HLS and can't be saved offline yet");
+    }
+    if (result.source.provider !== "jellyfin") {
+      throw new Error("Offline downloads are for Jellyfin library titles only");
+    }
+    return result.source;
   }
 
   async measurePlaybackBitrate(itemId?: string): Promise<number | undefined> {
@@ -1411,6 +1435,13 @@ export function resolvePlayback(
   opts?: Parameters<ReclinarrClient["resolvePlayback"]>[1],
 ) {
   return getClient().resolvePlayback(identity, opts);
+}
+
+export function resolveOfflineDownload(
+  identity: MediaIdentity,
+  opts?: Parameters<ReclinarrClient["resolveOfflineDownload"]>[1],
+) {
+  return getClient().resolveOfflineDownload(identity, opts);
 }
 
 export function measurePlaybackBitrate(itemId?: string) {
