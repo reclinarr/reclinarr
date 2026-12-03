@@ -9,6 +9,7 @@ import { colors } from "../theme";
 import type { Nav } from "../nav";
 import {
   AnalyticsConsentSettings,
+  IptvSettings,
   PlaybackLanguageSettings,
   PlaybackQualitySettings,
 } from "@reclinarr/native-ui";
@@ -39,9 +40,10 @@ export function ProfileScreen() {
       <ScreenHeader title="Profile" showBack />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
         <Text style={styles.name}>{username || "Signed in"}</Text>
-        <Text style={styles.copy}>Cache, requests, and playback languages.</Text>
+        <Text style={styles.copy}>Cache, requests, playback languages, and Live TV.</Text>
         <PlaybackLanguageSettings />
         <PlaybackQualitySettings />
+        <IptvSettings />
         {session.data?.user.id ? <AnalyticsConsentSettings userId={session.data.user.id} /> : null}
         {session.data?.user.demo ? null : (
           <>

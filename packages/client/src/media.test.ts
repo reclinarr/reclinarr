@@ -4,23 +4,28 @@ import {
   actionLabel,
   canPlayMedia,
   cardBadge,
+  gateIptvMedia,
   primaryAction,
   requestProgressLabel,
 } from "./media.js";
+import { saveIptvEnabled } from "./iptv-pref.js";
+import { memoryStorage } from "./storage.js";
 
 describe("media actions", () => {
   const media = (preferredAction: Media["preferredAction"]): Media => ({
     identity: { mediaType: "movie", tmdbId: 1 }, metadata: { title: "Movie" }, availability: [], preferredAction,
   });
 
-  it("distinguishes on-demand playback from locally ready playback", () => {
+  it("distinguishes on-demand playback from locally ready playback", async () => {
+    await saveIptvEnabled(true, memoryStorage());
     expect(actionLabel(media("PLAY_IPTV"))).toBe("▶ Play on demand");
     expect(cardBadge(media("PLAY_IPTV"))).toBe("On demand");
     expect(cardBadge(media("PLAY_CACHE"))).toBe("Ready to play");
     expect(cardBadge(media("PLAY_JELLYFIN"))).toBe("Ready to play");
   });
 
-  it("walks the primary action from Request through download progress", () => {
+  it("walks the primary action from Request through download progress", async () => {
+    await saveIptvEnabled(true, memoryStorage());
     const withSeerr = (seerr: Partial<Extract<Media["availability"][number], { provider: "seerr" }>>): Media => ({
       ...media("NONE"),
       availability: [{ provider: "seerr", requestable: false, ...seerr }],
@@ -49,7 +54,8 @@ describe("media actions", () => {
     expect(cardBadge(withSeerr({ mediaStatus: "AVAILABLE" }))).toBe("Almost ready");
   });
 
-  it("never treats requested or unavailable titles as playable", () => {
+  it("never treats requested or unavailable titles as playable", async () => {
+    await saveIptvEnabled(true, memoryStorage());
     expect(canPlayMedia(media("REQUEST"))).toBe(false);
     expect(canPlayMedia(media("NONE"))).toBe(false);
     expect(canPlayMedia(media("PLAY_IPTV"))).toBe(true);
@@ -67,5 +73,28 @@ describe("media actions", () => {
     expect(
       requestProgressLabel({ status: "COMPLETED", mediaStatus: "AVAILABLE", playable: true }),
     ).toBe("Ready to play");
+  });
+
+  it("strips on-demand IPTV when the Settings toggle is off", async () => {
+    const storage = memoryStorage();
+    await saveIptvEnabled(false, storage);
+    const iptvOnly: Media = {
+      ...media("PLAY_IPTV"),
+      availability: [
+        {
+          provider: "dispatcharr",
+          available: true,
+          canPlay: true,
+          uuid: "00000000-0000-0000-0000-000000000001",
+          candidates: [],
+        },
+        { provider: "seerr", requestable: true },
+      ],
+    };
+    expect(canPlayMedia(iptvOnly)).toBe(false);
+    expect(primaryAction(iptvOnly)).toMatchObject({ kind: "request", label: "Request" });
+    expect(cardBadge(iptvOnly)).toBe("Request");
+    expect(gateIptvMedia(iptvOnly).preferredAction).toBe("REQUEST");
+    await saveIptvEnabled(true, storage);
   });
 });
