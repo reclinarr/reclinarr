@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Media } from "@reclinarr/shared";
-import { actionLabel, canPlayMedia, cardBadge, primaryAction } from "./media.js";
+import {
+  actionLabel,
+  canPlayMedia,
+  cardBadge,
+  primaryAction,
+  requestProgressLabel,
+} from "./media.js";
 
 describe("media actions", () => {
   const media = (preferredAction: Media["preferredAction"]): Media => ({
@@ -35,11 +41,31 @@ describe("media actions", () => {
         withSeerr({ mediaStatus: "PROCESSING", downloadProgress: { totalBytes: 1000, bytesLeft: 580 } }),
       ),
     ).toMatchObject({ kind: "downloading", label: "Downloading 42%", progress: 42 });
+    expect(primaryAction(withSeerr({ mediaStatus: "AVAILABLE" }))).toMatchObject({
+      kind: "requested",
+      label: "Almost ready",
+      hint: "Downloaded · Waiting for library",
+    });
+    expect(cardBadge(withSeerr({ mediaStatus: "AVAILABLE" }))).toBe("Almost ready");
   });
 
   it("never treats requested or unavailable titles as playable", () => {
     expect(canPlayMedia(media("REQUEST"))).toBe(false);
     expect(canPlayMedia(media("NONE"))).toBe(false);
     expect(canPlayMedia(media("PLAY_IPTV"))).toBe(true);
+  });
+
+  it("labels request-list rows with progress and playable state", () => {
+    expect(requestProgressLabel({ status: "PENDING", mediaStatus: "PENDING" })).toBe("Requested");
+    expect(requestProgressLabel({ status: "APPROVED", mediaStatus: "PROCESSING" })).toBe("Queued");
+    expect(
+      requestProgressLabel({ status: "APPROVED", mediaStatus: "PROCESSING", downloadPercent: 42 }),
+    ).toBe("Downloading 42%");
+    expect(requestProgressLabel({ status: "COMPLETED", mediaStatus: "AVAILABLE" })).toBe(
+      "Almost ready",
+    );
+    expect(
+      requestProgressLabel({ status: "COMPLETED", mediaStatus: "AVAILABLE", playable: true }),
+    ).toBe("Ready to play");
   });
 });

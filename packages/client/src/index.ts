@@ -63,6 +63,8 @@ export {
   cardBadge,
   primaryAction,
   requestDownloadPercent,
+  requestProgressLabel,
+  downloadPercentFromBytes,
 } from "./media.js";
 export type { PrimaryAction, PrimaryActionKind } from "./media.js";
 export { splitIntoShelves } from "./catalog.js";
