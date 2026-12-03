@@ -66,7 +66,6 @@ import {
   NfAudioSubsIcon,
   NfBackIcon,
   NfEpisodesIcon,
-  NfFlagIcon,
   NfForward10Icon,
   NfFullscreenIcon,
   NfNextEpisodeIcon,
@@ -164,6 +163,7 @@ function IconButton({
         disabled && styles.iconBtnDisabled,
         isTvFocused(state) && !disabled && tvFocusHighlight,
       ]}
+      accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: Boolean(disabled) }}
       hitSlop={10}
@@ -213,6 +213,8 @@ export function PlayerScreen({
   const [subIndex, setSubIndex] = useState<number | null>(null);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>(source.subtitles ?? []);
   const [menu, setMenu] = useState<"none" | "subs" | "speed" | "episodes">("none");
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
   const [episodeItems, setEpisodeItems] = useState<EpisodeListItem[]>([]);
   const [episodeSeasons, setEpisodeSeasons] = useState<number[]>([]);
   const [episodeSeason, setEpisodeSeason] = useState<number | null>(null);
@@ -797,6 +799,10 @@ export function PlayerScreen({
 
       if (e.key === "Escape" || e.key === "BrowserBack") {
         e.preventDefault();
+        if (menuRef.current !== "none") {
+          setMenu("none");
+          return;
+        }
         if (transportRef.current?.isFullscreen()) {
           void transportRef.current.exitFullscreen();
           return;
@@ -1394,11 +1400,6 @@ export function PlayerScreen({
             <Text style={styles.topTitle} numberOfLines={1}>
               {params.title ?? ""}
             </Text>
-            <View style={styles.topRight}>
-              <IconButton onPress={() => reveal(true)} label="Report a problem">
-                <NfFlagIcon size={24} />
-              </IconButton>
-            </View>
           </View>
 
           {!isBuffering ? (
@@ -1571,6 +1572,9 @@ export function PlayerScreen({
               <View style={styles.menu}>
                 <Text style={styles.menuHeading}>Subtitles</Text>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: subIndex === null }}
+                  style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                   onPress={() => {
                     setSubIndex(null);
                     saveSubtitles({ mode: "off" });
@@ -1583,6 +1587,9 @@ export function PlayerScreen({
                 {textSubtitles(subtitleTracks).map((t, i) => (
                   <Pressable
                     key={`${t.language}-${i}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: subIndex === i }}
+                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                     onPress={() => {
                       setSubIndex(i);
                       saveSubtitles(subtitlePrefForTrack(t));
@@ -1602,7 +1609,13 @@ export function PlayerScreen({
               <View style={styles.menu}>
                 <Text style={styles.menuHeading}>Playback speed</Text>
                 {RATES.map((r) => (
-                  <Pressable key={r} onPress={() => applyRate(r)}>
+                  <Pressable
+                    key={r}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: rate === r }}
+                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
+                    onPress={() => applyRate(r)}
+                  >
                     <Text style={[styles.menuItem, rate === r && styles.menuItemActive]}>
                       {r === 1 ? "Normal" : `${r}x`}
                     </Text>
@@ -1619,8 +1632,14 @@ export function PlayerScreen({
                     {episodeSeasons.map((s) => (
                       <Pressable
                         key={s}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: episodeSeason === s }}
                         onPress={() => setEpisodeSeason(s)}
-                        style={[styles.seasonPill, episodeSeason === s && styles.seasonPillActive]}
+                        style={(state) => [
+                          styles.seasonPill,
+                          episodeSeason === s && styles.seasonPillActive,
+                          isTvFocused(state) && tvFocusHighlight,
+                        ]}
                       >
                         <Text
                           style={[
@@ -1628,7 +1647,7 @@ export function PlayerScreen({
                             episodeSeason === s && styles.seasonPillTextActive,
                           ]}
                         >
-                          Season {s}
+                          {s === 0 ? "Specials" : `Season ${s}`}
                         </Text>
                       </Pressable>
                     ))}
@@ -1644,9 +1663,14 @@ export function PlayerScreen({
                       return (
                         <Pressable
                           key={`${ep.seasonNumber}-${ep.episodeNumber}`}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: current, disabled: episodeBusy || !canPlayMedia(ep) }}
                           disabled={episodeBusy || !canPlayMedia(ep)}
                           onPress={() => void playEpisodeItem(ep)}
-                          style={styles.episodeRow}
+                          style={(state) => [
+                            styles.episodeRow,
+                            isTvFocused(state) && styles.menuBtnFocused,
+                          ]}
                         >
                           <Artwork
                             url={ep.stillUrl}
@@ -1678,19 +1702,34 @@ export function PlayerScreen({
 
       {error ? (
         <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
           {isLive && params.channelUuid && !isNonRecoverableLiveError(error) ? (
             <Pressable
+              accessibilityRole="button"
+              hasTVPreferredFocus={Platform.isTV}
               onPress={() => {
                 liveRecoverAttempts.current = 0;
                 if (!recoverLive("manual")) setError(error);
               }}
-              style={styles.errorCloseBtn}
+              style={(state) => [
+                styles.errorCloseBtn,
+                isTvFocused(state) && tvFocusHighlight,
+              ]}
             >
               <Text style={styles.errorClose}>Try again</Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={handleClose} style={styles.errorCloseBtn}>
+          <Pressable
+            accessibilityRole="button"
+            hasTVPreferredFocus={
+              Platform.isTV && !(isLive && params.channelUuid && !isNonRecoverableLiveError(error))
+            }
+            onPress={handleClose}
+            style={(state) => [
+              styles.errorCloseBtn,
+              isTvFocused(state) && tvFocusHighlight,
+            ]}
+          >
             <Text style={styles.errorClose}>Close</Text>
           </Pressable>
         </View>
@@ -1878,8 +1917,8 @@ const styles = StyleSheet.create({
     padding: 6,
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 40,
-    minHeight: 40,
+    minWidth: 44,
+    minHeight: 44,
   },
   iconBtnDisabled: {
     opacity: 0.35,
@@ -1896,28 +1935,45 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(20,20,20,0.95)",
     borderRadius: 4,
     paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     minWidth: 180,
-    gap: 4,
+    gap: 2,
   },
   menuHeading: {
-    color: "rgba(255,255,255,0.55)",
+    color: "rgba(255,255,255,0.72)",
     fontSize: 12,
     fontWeight: "600",
     marginBottom: 6,
+    paddingHorizontal: 6,
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
+  menuBtn: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  menuBtnFocused: {
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderColor: colors.focus,
+  },
   menuItem: { color: "#fff", fontSize: 15, paddingVertical: 6 },
   menuItemActive: { color: colors.accent, fontWeight: "700" },
-  episodesMenu: { minWidth: 320, maxWidth: 400, maxHeight: 320 },
-  seasonRow: { marginBottom: 8, maxHeight: 36 },
+  episodesMenu: { minWidth: 320, maxWidth: 400, maxHeight: 340 },
+  seasonRow: { marginBottom: 8, maxHeight: 46 },
   seasonPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 40,
+    justifyContent: "center",
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.12)",
     marginRight: 8,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
   seasonPillActive: { backgroundColor: "#fff" },
   seasonPillText: { color: "#fff", fontSize: 12, fontWeight: "600" },
@@ -1928,6 +1984,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
   episodeStill: {
     width: 96,
@@ -1950,10 +2010,14 @@ const styles = StyleSheet.create({
   autoplayText: { color: "#fff", fontSize: 18, fontWeight: "600" },
   errorText: { color: colors.danger, fontSize: 16, textAlign: "center", maxWidth: 420 },
   errorCloseBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 4,
     backgroundColor: "rgba(255,255,255,0.15)",
+    borderWidth: 2,
+    borderColor: "transparent",
   },
   errorClose: { color: "#fff", fontWeight: "700", fontSize: 15 },
 });

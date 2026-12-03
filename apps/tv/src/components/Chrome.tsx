@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pressable, StyleSheet, Text, TVFocusGuideView, View, type ViewInstance } from "react-native";
+import { BackHandler, Pressable, StyleSheet, Text, TVFocusGuideView, View, type ViewInstance } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import {
   useIsFocused,
@@ -367,6 +367,15 @@ function TopNav({
   const [activeTab, setActiveTab] = useState<ViewInstance | null>(null);
   const initial = ((username ?? "U").trim()[0] || "U").toUpperCase();
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setMenuOpen(() => false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [menuOpen, setMenuOpen]);
+
   async function signOut() {
     try {
       await logout();
@@ -386,7 +395,13 @@ function TopNav({
   return (
     <>
       {menuOpen && canFocus ? (
-        <Pressable style={styles.dismiss} onPress={closeMenu} focusable={canFocus} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss menu"
+          style={styles.dismiss}
+          onPress={closeMenu}
+          focusable={canFocus}
+        />
       ) : null}
       <View
         style={[
@@ -411,6 +426,8 @@ function TopNav({
               <Pressable
                 key={link.name}
                 ref={isActive ? setActiveTab : undefined}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
                 onPress={() => onTabPress(link.name)}
                 focusable={canFocus}
                 hasTVPreferredFocus={canFocus && isActive && preferActiveTab}
@@ -442,6 +459,7 @@ function TopNav({
         </TVFocusGuideView>
         <View style={styles.tools}>
           <Pressable
+            accessibilityRole="button"
             onPress={() => navigation.navigate("Search")}
             focusable={canFocus}
             style={(s) => [styles.iconBtn, isTvFocused(s) && styles.iconFocused]}
@@ -453,6 +471,9 @@ function TopNav({
           </Pressable>
           <View>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Account menu"
+              accessibilityState={{ expanded: menuOpen }}
               onPress={() => setMenuOpen((v) => !v)}
               focusable={canFocus}
               style={(s) => [styles.avatar, isTvFocused(s) && styles.avatarFocused]}
@@ -465,6 +486,8 @@ function TopNav({
                 <Text style={styles.menuName}>{username || "Profile"}</Text>
                 {demo ? null : (
                   <Pressable
+                    accessibilityRole="button"
+                    hasTVPreferredFocus={canFocus}
                     style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
                     focusable={canFocus}
                     onPress={() => {
@@ -482,6 +505,8 @@ function TopNav({
                   </Pressable>
                 )}
                 <Pressable
+                  accessibilityRole="button"
+                  hasTVPreferredFocus={canFocus && demo}
                   style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
                   focusable={canFocus}
                   onPress={() => {
@@ -499,6 +524,7 @@ function TopNav({
                 </Pressable>
                 {demo ? null : (
                   <Pressable
+                    accessibilityRole="button"
                     style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
                     focusable={canFocus}
                     onPress={() => {
@@ -516,6 +542,7 @@ function TopNav({
                   </Pressable>
                 )}
                 <Pressable
+                  accessibilityRole="button"
                   style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
                   focusable={canFocus}
                   onPress={() => {
@@ -531,7 +558,9 @@ function TopNav({
                     </Text>
                   )}
                 </Pressable>
+                <View style={styles.menuDivider} />
                 <Pressable
+                  accessibilityRole="button"
                   style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
                   focusable={canFocus}
                   onPress={() => {
@@ -541,7 +570,11 @@ function TopNav({
                 >
                   {(state) => (
                     <Text
-                      style={[styles.menuText, isTvFocused(state) && styles.menuTextFocused]}
+                      style={[
+                        styles.menuText,
+                        styles.menuTextDanger,
+                        isTvFocused(state) && styles.menuTextFocused,
+                      ]}
                     >
                       Sign out
                     </Text>
@@ -594,7 +627,7 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
     transform: [{ scale: 1.06 }],
   },
-  linkText: { color: "rgba(255,255,255,0.55)", fontSize: 16, fontWeight: "400" },
+  linkText: { color: "rgba(255,255,255,0.72)", fontSize: 16, fontWeight: "400" },
   linkTextActive: { color: "#fff", fontWeight: "700" },
   linkTextFocused: { color: "#000", fontWeight: "700" },
   tools: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -664,7 +697,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     borderColor: "#fff",
   },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    marginVertical: 4,
+  },
   menuText: { color: "#fff", fontSize: 15 },
+  menuTextDanger: { color: "#ff7a6b", fontWeight: "600" },
   menuTextFocused: { color: "#000", fontWeight: "700" },
   body: { flex: 1 },
 });

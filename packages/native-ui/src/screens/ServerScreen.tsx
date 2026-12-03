@@ -46,22 +46,30 @@ export function ServerScreen({
   const body = (
     <View style={[styles.page, { paddingTop, paddingBottom }]}>
       <BrandLogo size={36} style={{ marginBottom: 20 }} />
-      <Text style={styles.title}>Connect to your server</Text>
+      <Text style={styles.title} accessibilityRole="header">Connect to your server</Text>
       <Text style={styles.copy}>
         Enter the Reclinarr address on your LAN, for example 192.168.1.10:8787
       </Text>
+      <Text style={styles.fieldLabel}>Server address</Text>
       <TextInput
         style={fieldStyles.input}
         value={url}
         onChangeText={setUrl}
         placeholder="http://192.168.1.10:8787"
         placeholderTextColor={colors.muted}
+        accessibilityLabel="Server address"
         autoCapitalize="none"
         autoCorrect={false}
+        autoComplete="url"
+        textContentType="URL"
         keyboardType="url"
+        returnKeyType="go"
+        onSubmitEditing={() => {
+          if (!busy) void connect();
+        }}
         autoFocus
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       <Button
         label={busy ? "Connecting…" : "Continue"}
         style={styles.action}
@@ -89,6 +97,7 @@ const styles = StyleSheet.create({
   },
   title: { color: colors.text, fontSize: 26, fontWeight: "700", marginBottom: 10 },
   copy: { color: colors.muted, fontSize: 15, marginBottom: 20, lineHeight: 21 },
+  fieldLabel: { color: "#d4d4d4", fontSize: 13, fontWeight: "600", marginBottom: 6 },
   action: { alignSelf: "stretch" },
   error: { color: colors.danger, marginBottom: 14, fontSize: 14 },
 });

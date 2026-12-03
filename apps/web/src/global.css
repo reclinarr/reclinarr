@@ -101,3 +101,27 @@ body,
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
 }
+
+/* Keyboard focus indicator for web interactive controls and form fields. */
+[role="button"]:focus-visible,
+[role="link"]:focus-visible,
+button:focus-visible,
+a:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 2px solid #ffb000;
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #ffb000;
+  outline-offset: 1px;
+  border-color: #ffb000 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-se-card] [data-se-pop],
+  [data-se-scale] {
+    transition: none !important;
+  }
+}

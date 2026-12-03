@@ -177,8 +177,9 @@ export function Button({
 const styles = StyleSheet.create({
   base: {
     alignSelf: "flex-start",
+    minHeight: 44,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
@@ -313,12 +314,14 @@ export function PillButton({
           return [
             pillStyles.base,
             focused ? pillStyles.focused : pillStyles.glass,
+            state.pressed && !(disabled || busy) && { opacity: 0.85 },
             (disabled || busy) && pillStyles.busy,
           ];
         }
         return [
           pillStyles.base,
           light ? pillStyles.light : pillStyles.glass,
+          state.pressed && !(disabled || busy) && { opacity: 0.82 },
           (disabled || busy || (hovered && !light)) && { opacity: disabled || busy ? 0.6 : 0.88 },
         ];
       }}
@@ -364,7 +367,7 @@ const pillStyles = StyleSheet.create({
     borderRadius: 999,
     paddingVertical: 8,
     paddingHorizontal: 18,
-    minHeight: 40,
+    minHeight: 44,
     borderWidth: 3,
     borderColor: "transparent",
   },

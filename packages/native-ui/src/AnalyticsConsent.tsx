@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { getClient } from "@reclinarr/client";
+import { isTvFocused } from "./focus.js";
 import { colors } from "./theme.js";
 
 export function AnalyticsConsentGate({ userId, screen, children, active = true }: { userId: string; screen: string; children: ReactNode; active?: boolean }) {
@@ -34,10 +35,10 @@ export function AnalyticsConsentGate({ userId, screen, children, active = true }
     <>
       {children}
       {ready ? (
-        <Modal visible={prompt} transparent animationType="fade" onRequestClose={() => undefined}>
+        <Modal visible={prompt} transparent animationType="fade" onRequestClose={() => void choose(false)}>
           <View style={styles.scrim}>
-            <View style={styles.dialog}>
-              <Text style={styles.title}>Help improve Reclinarr?</Text>
+            <View style={styles.dialog} accessibilityViewIsModal>
+              <Text style={styles.title} accessibilityRole="header">Help improve Reclinarr?</Text>
               <Text style={styles.copy}>
                 Share pseudonymous performance and feature usage metrics with the Reclinarr team. We
                 collect operation names, timings, app version, and platform. We never send account
@@ -47,7 +48,12 @@ export function AnalyticsConsentGate({ userId, screen, children, active = true }
               </Text>
               <Text style={styles.copy}>Metrics are sent to PostHog’s EU service.</Text>
               <View style={styles.actions}>
-                <ConsentButton label="No thanks" onPress={() => void choose(false)} secondary />
+                <ConsentButton
+                  label="No thanks"
+                  onPress={() => void choose(false)}
+                  secondary
+                  hasTVPreferredFocus={Platform.isTV}
+                />
                 <ConsentButton label="Share pseudonymous metrics" onPress={() => void choose(true)} />
               </View>
             </View>
@@ -113,30 +119,47 @@ function ConsentButton({
   onPress,
   disabled = false,
   secondary = false,
+  hasTVPreferredFocus,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
+  hasTVPreferredFocus?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={onPress}
       disabled={disabled}
-      style={({ focused, pressed }) => [
-        styles.button,
-        secondary ? styles.buttonSecondary : null,
-        focused ? styles.buttonFocused : null,
-        pressed ? styles.buttonPressed : null,
-        disabled ? styles.buttonDisabled : null,
-      ]}
+      style={(state) => {
+        const focused = isTvFocused(state);
+        return [
+          styles.button,
+          secondary ? styles.buttonSecondary : null,
+          focused ? styles.buttonFocused : null,
+          state.pressed ? styles.buttonPressed : null,
+          disabled ? styles.buttonDisabled : null,
+        ];
+      }}
     >
-      {({ focused }) => (
-        <Text style={[styles.buttonText, secondary ? styles.buttonTextSecondary : null, focused ? styles.buttonTextFocused : null]}>
-          {label}
-        </Text>
-      )}
+      {(state) => {
+        const focused = isTvFocused(state);
+        return (
+          <Text
+            style={[
+              styles.buttonText,
+              secondary ? styles.buttonTextSecondary : null,
+              focused ? styles.buttonTextFocused : null,
+            ]}
+          >
+            {label}
+          </Text>
+        );
+      }}
     </Pressable>
   );
 }
@@ -150,12 +173,21 @@ const styles = StyleSheet.create({
   setting: { gap: 10, paddingVertical: 18 },
   settingTitle: { color: colors.text, fontSize: 16, fontWeight: "700" },
   settingCopy: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  button: { minHeight: 46, justifyContent: "center", alignItems: "center", paddingHorizontal: 16, borderRadius: 7, backgroundColor: colors.accent },
-  buttonSecondary: { backgroundColor: colors.bg },
-  buttonFocused: { borderWidth: 2, borderColor: colors.text },
+  button: {
+    minHeight: 46,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    borderRadius: 7,
+    backgroundColor: colors.accent,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  buttonSecondary: { backgroundColor: colors.bg, borderColor: "rgba(255,255,255,0.2)" },
+  buttonFocused: { borderColor: colors.text },
   buttonPressed: { opacity: 0.82 },
   buttonDisabled: { opacity: 0.55 },
-  buttonText: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  buttonText: { color: colors.bg, fontSize: 14, fontWeight: "700" },
   buttonTextSecondary: { color: colors.text },
   buttonTextFocused: { textDecorationLine: "underline" },
 });

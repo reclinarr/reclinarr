@@ -19,7 +19,13 @@ export function ScreenHeader({
   return (
     <View style={[styles.header, { paddingTop: Math.max(insets.top, 8) }]}>
       {showBack ? (
-        <Pressable onPress={() => navigation.goBack()} style={styles.back} hitSlop={8}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}
+          style={styles.back}
+          hitSlop={8}
+        >
           <Text style={styles.backText}>‹</Text>
         </Pressable>
       ) : (
@@ -28,8 +34,10 @@ export function ScreenHeader({
       {title ? <Text style={styles.title}>{title}</Text> : <View style={styles.flex} />}
       {username != null ? (
         <Pressable
+          accessibilityRole="button"
           onPress={() => navigation.navigate("Profile")}
           style={styles.profile}
+          hitSlop={6}
           accessibilityLabel="Profile"
         >
           <AccentFill />
@@ -58,7 +66,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   flex: { flex: 1 },
-  back: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   backText: { color: colors.text, fontSize: 32, lineHeight: 34, fontWeight: "300" },
   profile: {
     width: 34,

@@ -12,6 +12,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { catalogRails } from "@reclinarr/client";
 import { Billboard } from "../Billboard.js";
+import { Button } from "../Button.js";
 import { MediaRail } from "../MediaRail.js";
 import { HomeSkeleton, RailSkeleton } from "../Skeleton.js";
 import { openMedia } from "../media-nav.js";
@@ -104,7 +105,19 @@ export function CatalogScreen({
             <RailSkeleton layout={layout} rails={2} cards={4} />
           </View>
         ) : null}
-        {catalog.isError ? <Text style={[styles.error, { paddingHorizontal: layout.pageX }]}>{(catalog.error as Error).message}</Text> : null}
+        {catalog.isError ? (
+          <View style={{ paddingHorizontal: layout.pageX, gap: 12, marginBottom: 16 }}>
+            <Text accessibilityRole="alert" style={styles.error}>
+              {(catalog.error as Error).message}
+            </Text>
+            <Button label="Try again" showFocusRing={tv} onPress={() => void catalog.refetch()} />
+          </View>
+        ) : null}
+        {!catalog.isLoading && !catalog.isError && rows.length === 0 ? (
+          <Text style={[styles.empty, { paddingHorizontal: layout.pageX }]}>
+            Nothing in {mediaType === "movie" ? "Movies" : "Series"} yet.
+          </Text>
+        ) : null}
         {featured ? (
           <Billboard
             media={featured}
@@ -161,5 +174,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   pageTitle: { color: "#fff", fontSize: 32, fontWeight: "700", letterSpacing: -0.4 },
-  error: { color: colors.danger, marginBottom: 16 },
+  error: { color: colors.danger },
+  empty: { color: colors.muted, fontSize: 15 },
 });

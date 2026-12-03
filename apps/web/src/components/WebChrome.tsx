@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -48,6 +48,20 @@ export function WebChrome({
     return () => clearTimeout(t);
   }, [searchValue]);
 
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    if (!menuOpen && !navOpen && !panelOpen && !searchOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (menuOpen) setMenuOpen(false);
+      if (navOpen) setNavOpen(false);
+      if (panelOpen) setPanelOpen(false);
+      else if (searchOpen) setSearchOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen, navOpen, panelOpen, searchOpen]);
+
   const liveSearch = useQuery({
     queryKey: ["search", "header", debounced],
     queryFn: () => searchMedia(debounced),
@@ -58,7 +72,8 @@ export function WebChrome({
   const initial = ((username ?? "U").trim()[0] || "U").toUpperCase();
   const showPanel = panelOpen && searchOpen && searchValue.trim().length >= 2;
   const panelItems = liveSearch.data?.items.slice(0, 8) ?? [];
-  const searchOpenWidth = narrowHeader ? 160 : compactHeader ? 200 : 260;
+  const narrowSearchExpanded = narrowHeader && searchOpen;
+  const searchOpenWidth = compactHeader ? 200 : 260;
 
   async function signOut() {
     try {
@@ -95,7 +110,9 @@ export function WebChrome({
           <View>
             <Pressable
               style={styles.iconBtn}
-              accessibilityLabel="Browse"
+              accessibilityRole="button"
+              accessibilityLabel="Browse navigation"
+              accessibilityState={{ expanded: navOpen }}
               onPress={() => {
                 setMenuOpen(false);
                 setPanelOpen(false);
@@ -111,6 +128,8 @@ export function WebChrome({
                   return (
                     <Pressable
                       key={String(link.name)}
+                      accessibilityRole="link"
+                      accessibilityState={{ selected: active }}
                       style={styles.menuItem}
                       onPress={() => {
                         setNavOpen(false);
@@ -125,11 +144,18 @@ export function WebChrome({
             ) : null}
           </View>
         ) : null}
-        <Pressable accessibilityRole="link" accessibilityLabel="Reclinarr home" onPress={() => navigation.navigate("Home")}>
-          <BrandLogo size={logoSize} markOnly={narrowHeader} />
-        </Pressable>
+        {narrowSearchExpanded ? null : (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Reclinarr home"
+            style={styles.logoBtn}
+            onPress={() => navigation.navigate("Home")}
+          >
+            <BrandLogo size={logoSize} markOnly={narrowHeader} />
+          </Pressable>
+        )}
         {narrowHeader ? (
-          <View style={styles.navSpacer} />
+          narrowSearchExpanded ? null : <View style={styles.navSpacer} />
         ) : (
           <View style={styles.nav}>
             {LINKS.map((link) => {
@@ -137,6 +163,8 @@ export function WebChrome({
               return (
                 <Pressable
                   key={String(link.name)}
+                  accessibilityRole="link"
+                  accessibilityState={{ selected: active }}
                   onPress={() => navigation.navigate(link.name as never)}
                   style={[styles.link, compactHeader && styles.linkCompact, active && styles.linkActive]}
                 >
@@ -154,9 +182,21 @@ export function WebChrome({
             })}
           </View>
         )}
-        <View style={styles.tools}>
-          <View style={[styles.search, searchOpen ? [styles.searchOpen, { width: searchOpenWidth }] : null]}>
+        <View style={[styles.tools, narrowSearchExpanded && styles.toolsExpanded]}>
+          <View
+            style={[
+              styles.search,
+              searchOpen
+                ? [
+                    styles.searchOpen,
+                    narrowSearchExpanded ? styles.searchFlex : { width: searchOpenWidth },
+                  ]
+                : null,
+            ]}
+          >
             <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: searchOpen }}
               onPress={() => {
                 if (searchOpen && !searchValue.trim()) {
                   setSearchOpen(false);
@@ -173,30 +213,53 @@ export function WebChrome({
               <Text style={styles.icon}>⌕</Text>
             </Pressable>
             {searchOpen ? (
-              <TextInput
-                style={styles.searchInput}
-                value={searchValue}
-                onChangeText={(v) => {
-                  setSearchValue(v);
-                  setPanelOpen(true);
-                }}
-                placeholder="Search movies and series"
-                placeholderTextColor="rgba(255,255,255,0.6)"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoFocus
-                returnKeyType="search"
-                onSubmitEditing={() => {
-                  const term = searchValue.trim();
-                  if (term.length < 2) return;
-                  setPanelOpen(false);
-                  navigation.navigate("Search", { q: term });
-                }}
-              />
+              <>
+                <TextInput
+                  style={styles.searchInput}
+                  value={searchValue}
+                  onChangeText={(v) => {
+                    setSearchValue(v);
+                    setPanelOpen(true);
+                  }}
+                  accessibilityLabel="Search movies and series"
+                  placeholder="Search movies and series"
+                  placeholderTextColor="rgba(255,255,255,0.65)"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoFocus
+                  returnKeyType="search"
+                  onSubmitEditing={() => {
+                    const term = searchValue.trim();
+                    if (term.length < 2) return;
+                    setPanelOpen(false);
+                    navigation.navigate("Search", { q: term });
+                  }}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={searchValue ? "Clear search" : "Close search"}
+                  style={styles.clearSearchBtn}
+                  onPress={() => {
+                    if (searchValue) {
+                      setSearchValue("");
+                      setDebounced("");
+                      setPanelOpen(false);
+                    } else {
+                      setSearchOpen(false);
+                      setPanelOpen(false);
+                    }
+                  }}
+                >
+                  <Text style={styles.clearSearchText}>×</Text>
+                </Pressable>
+              </>
             ) : null}
           </View>
           <View>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Account menu"
+              accessibilityState={{ expanded: menuOpen }}
               style={styles.profile}
               onPress={() => {
                 setNavOpen(false);
@@ -214,6 +277,7 @@ export function WebChrome({
                 {username ? <Text style={styles.menuName}>{username}</Text> : null}
                 {demo ? null : (
                   <Pressable
+                    accessibilityRole="button"
                     style={styles.menuItem}
                     onPress={() => {
                       setMenuOpen(false);
@@ -225,6 +289,7 @@ export function WebChrome({
                 )}
                 {demo ? null : (
                   <Pressable
+                    accessibilityRole="button"
                     style={styles.menuItem}
                     onPress={() => {
                       setMenuOpen(false);
@@ -235,6 +300,7 @@ export function WebChrome({
                   </Pressable>
                 )}
                 <Pressable
+                  accessibilityRole="button"
                   style={styles.menuItem}
                   onPress={() => {
                     setMenuOpen(false);
@@ -243,59 +309,78 @@ export function WebChrome({
                 >
                   <Text style={styles.menuText}>Settings</Text>
                 </Pressable>
-                <Pressable style={styles.menuItem} onPress={() => void signOut()}>
-                  <Text style={styles.menuText}>Sign out</Text>
+                <View style={styles.menuDivider} />
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.menuItem}
+                  onPress={() => void signOut()}
+                >
+                  <Text style={[styles.menuText, styles.menuTextDanger]}>Sign out</Text>
                 </Pressable>
               </View>
             ) : null}
           </View>
         </View>
         {showPanel ? (
-          <View style={styles.panel}>
+          <View
+            style={[
+              styles.panel,
+              narrowHeader
+                ? { left: layout.pageX, right: layout.pageX, width: undefined, top: layout.headerH }
+                : { top: layout.headerH },
+            ]}
+          >
             {searchValue.trim() !== debounced || (liveSearch.isFetching && !liveSearch.data) ? (
               <Text style={styles.panelStatus}>Searching…</Text>
             ) : liveSearch.isError ? (
-              <Text style={[styles.panelStatus, { color: "#e87c03" }]}>{(liveSearch.error as Error).message}</Text>
+              <Text accessibilityRole="alert" style={[styles.panelStatus, { color: "#e87c03" }]}>
+                {(liveSearch.error as Error).message}
+              </Text>
             ) : panelItems.length === 0 ? (
               <Text style={styles.panelStatus}>No matches.</Text>
             ) : (
-              panelItems.map((item) => {
-                const key =
-                  item.identity.jellyfinItemId ??
-                  `${item.identity.mediaType}-${item.identity.tmdbId ?? item.metadata.title}`;
-                return (
-                  <Pressable
-                    key={key}
-                    style={styles.result}
-                    onPress={() => {
-                      setPanelOpen(false);
-                      openMedia(
-                        { navigate: (_name, params) => navigation.navigate("Details", params) },
-                        item,
-                      );
-                    }}
-                  >
-                    <Artwork
-                      url={item.metadata.posterUrl || item.metadata.backdropUrl}
-                      maxWidth={80}
-                      style={styles.resultPoster}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.resultTitle} numberOfLines={1}>
-                        {item.metadata.title}
-                      </Text>
-                      <Text style={styles.resultSub}>
-                        {[item.metadata.year, item.identity.mediaType !== "other" ? item.identity.mediaType : null]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })
+              <ScrollView style={styles.panelList}>
+                {panelItems.map((item) => {
+                  const key =
+                    item.identity.jellyfinItemId ??
+                    `${item.identity.mediaType}-${item.identity.tmdbId ?? item.metadata.title}`;
+                  return (
+                    <Pressable
+                      key={key}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.metadata.title}
+                      style={styles.result}
+                      onPress={() => {
+                        setPanelOpen(false);
+                        openMedia(
+                          { navigate: (_name, params) => navigation.navigate("Details", params) },
+                          item,
+                        );
+                      }}
+                    >
+                      <Artwork
+                        url={item.metadata.posterUrl || item.metadata.backdropUrl}
+                        maxWidth={80}
+                        style={styles.resultPoster}
+                      />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.resultTitle} numberOfLines={1}>
+                          {item.metadata.title}
+                        </Text>
+                        <Text style={styles.resultSub}>
+                          {[item.metadata.year, item.identity.mediaType !== "other" ? item.identity.mediaType : null]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             )}
             {debounced.length >= 2 ? (
               <Pressable
+                accessibilityRole="button"
                 style={styles.more}
                 onPress={() => {
                   setPanelOpen(false);
@@ -329,30 +414,42 @@ const styles = StyleSheet.create({
   headerSolid: { backgroundColor: "#000" },
   nav: { flex: 1, flexDirection: "row", alignItems: "center", gap: 2, minWidth: 0 },
   navSpacer: { flex: 1, minWidth: 8 },
-  link: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24 },
+  logoBtn: { minHeight: 44, justifyContent: "center" },
+  link: { paddingHorizontal: 16, paddingVertical: 8, minHeight: 44, justifyContent: "center", borderRadius: 24 },
   linkCompact: { paddingHorizontal: 10, paddingVertical: 6 },
   linkActive: { backgroundColor: "rgba(255,255,255,0.2)" },
-  linkText: { color: "rgba(255,255,255,0.7)", fontSize: 16, fontWeight: "400" },
+  linkText: { color: "rgba(255,255,255,0.75)", fontSize: 16, fontWeight: "400" },
   linkTextCompact: { fontSize: 14 },
   linkTextActive: { color: "#fff" },
   tools: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
+  toolsExpanded: { flex: 1, minWidth: 0 },
   search: {
     flexDirection: "row",
     alignItems: "center",
-    height: 36,
+    height: 44,
     borderRadius: 4,
     borderWidth: 1,
     borderColor: "transparent",
     overflow: "hidden",
   },
+  searchFlex: { flex: 1, minWidth: 0 },
   searchOpen: {
     borderColor: "#fff",
     backgroundColor: "rgba(0,0,0,0.75)",
   },
-  iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   icon: { color: "#fff", fontSize: 22, lineHeight: 24 },
-  searchInput: { flex: 1, color: "#fff", fontSize: 15, paddingRight: 10, height: 36 },
-  profile: { flexDirection: "row", alignItems: "center", gap: 6 },
+  searchInput: { flex: 1, minWidth: 0, color: "#fff", fontSize: 15, paddingRight: 4, height: 42 },
+  clearSearchBtn: { width: 38, height: 42, alignItems: "center", justifyContent: "center" },
+  clearSearchText: { color: "#ccc", fontSize: 20, lineHeight: 22 },
+  profile: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minWidth: 44,
+    minHeight: 44,
+  },
   avatar: {
     width: 32,
     height: 32,
@@ -366,12 +463,12 @@ const styles = StyleSheet.create({
   caret: { color: "#fff", fontSize: 12 },
   menu: {
     position: "absolute",
-    top: 44,
+    top: 48,
     right: 0,
     minWidth: 180,
-    backgroundColor: "rgba(0,0,0,0.92)",
+    backgroundColor: "rgba(0,0,0,0.94)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: "rgba(255,255,255,0.14)",
     borderRadius: 4,
     paddingVertical: 6,
     zIndex: 50,
@@ -385,8 +482,14 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(255,255,255,0.12)",
     marginBottom: 4,
   },
-  menuItem: { paddingHorizontal: 14, paddingVertical: 10 },
+  menuItem: { paddingHorizontal: 14, paddingVertical: 10, minHeight: 44, justifyContent: "center" },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    marginVertical: 4,
+  },
   menuText: { color: "#fff", fontSize: 14 },
+  menuTextDanger: { color: "#ff7a6b", fontWeight: "600" },
   panel: {
     position: "absolute",
     top: 60,
@@ -395,15 +498,17 @@ const styles = StyleSheet.create({
     maxHeight: 420,
     backgroundColor: "rgba(20,20,20,0.98)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: "rgba(255,255,255,0.14)",
     borderRadius: 4,
     zIndex: 50,
     overflow: "hidden",
   },
+  panelList: { maxHeight: 340 },
   panelStatus: { color: "#b3b3b3", padding: 14, fontSize: 14 },
   result: {
     paddingHorizontal: 14,
     paddingVertical: 8,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
@@ -416,6 +521,8 @@ const styles = StyleSheet.create({
     borderTopColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 14,
     paddingVertical: 12,
+    minHeight: 44,
+    justifyContent: "center",
   },
   body: { flex: 1 },
 });
