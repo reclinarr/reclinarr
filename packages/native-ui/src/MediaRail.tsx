@@ -66,7 +66,8 @@ export function MediaRail({
       visibleRange.current = { first: Math.min(...indices), last: Math.max(...indices) };
     }
   }).current;
-  const stride = layout.cardWidth + layout.cardGap;
+  const rankPad = ranked ? 18 : 0;
+  const stride = layout.cardWidth + layout.cardGap + rankPad;
   const preferred = preferIndex ?? (preferFirst ? 0 : undefined);
   const [initialIndex] = useState(preferred);
   const initialFocus = usePreferredFocusOnce(preferred != null);
@@ -199,6 +200,7 @@ export function MediaRail({
               variant={focusRails ? "focus" : "caption"}
               showFocusRing={showFocusRing}
               borderRadius={focusRails ? 8 : showFocusRing ? 4 : 6}
+              rank={ranked ? index + 1 : undefined}
               hasTVPreferredFocus={preferred === index ? initialFocus.prefer : undefined}
               focusRef={preferred === index ? initialFocus.ref : undefined}
               onBlurCard={preferred === index ? initialFocus.onBlur : undefined}
