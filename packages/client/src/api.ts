@@ -986,6 +986,8 @@ export class ReclinarrClient {
       meta?: { durationSeconds?: number; runtimeMinutes?: number } | null;
       /** Continue Watching / reload resume offset. */
       startPositionSeconds?: number;
+      /** Force a Jellyfin MediaStreams audio index (player language picker). */
+      audioStreamIndex?: number;
       deviceProfile?: "web" | "ios" | "android";
       onBuffering?: (info: {
         acquisitionId: string;
@@ -996,11 +998,13 @@ export class ReclinarrClient {
   ): Promise<PlaybackSource> {
     const started = Date.now();
     const maxStreamingBitrate = await this.measurePlaybackBitrate(identity.jellyfinItemId);
-    const preferredAudioLanguage = await loadAudioLanguagePref(this.storage);
+    const preferredAudioLanguage =
+      opts?.audioStreamIndex != null ? null : await loadAudioLanguagePref(this.storage);
     const resolveOpts = {
       maxStreamingBitrate,
       startPositionSeconds: opts?.startPositionSeconds,
       deviceProfile: opts?.deviceProfile ?? inferDeviceProfile(),
+      ...(opts?.audioStreamIndex != null ? { audioStreamIndex: opts.audioStreamIndex } : {}),
       ...(preferredAudioLanguage ? { preferredAudioLanguage } : {}),
     };
 

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PlaybackSource } from "@reclinarr/shared";
-import { classifyPlayback, playbackMediaUrl, sessionCookieHeader } from "./playback.js";
+import {
+  audioStreamIndexFromSource,
+  classifyPlayback,
+  playbackMediaUrl,
+  sessionCookieHeader,
+} from "./playback.js";
 
 function source(partial: {
   url: string;
@@ -95,5 +100,48 @@ describe("playbackMediaUrl session binding", () => {
     expect(playbackMediaUrl("/api/playback/x.m3u8", origin, "sid")).toBe("https://media.example/api/playback/x.m3u8?reclinarr_session=sid");
     expect(playbackMediaUrl("https://other.example/api/playback/x", origin, "sid")).toBe("https://other.example/api/playback/x");
     expect(playbackMediaUrl("https://image.tmdb.org/t/p/w500/a.jpg", origin, "sid")).toBe("https://image.tmdb.org/t/p/w500/a.jpg");
+  });
+});
+
+describe("audioStreamIndexFromSource", () => {
+  it("reads audioStreamIndex from the delivery URL when it matches a track", () => {
+    expect(
+      audioStreamIndexFromSource({
+        provider: "jellyfin",
+        delivery: {
+          mode: "proxy",
+          url: "/api/playback/jellyfin/stream/x?audioStreamIndex=2",
+        },
+        directPlay: false,
+        audioTracks: [
+          { index: 1, language: "en", label: "English" },
+          { index: 2, language: "it", label: "Italian" },
+        ],
+      }),
+    ).toBe(2);
+  });
+
+  it("falls back to the first track when the URL omits a matching index", () => {
+    expect(
+      audioStreamIndexFromSource({
+        provider: "jellyfin",
+        delivery: { mode: "proxy", url: "/api/playback/jellyfin/stream/x" },
+        directPlay: true,
+        audioTracks: [
+          { index: 5, language: "en", label: "English" },
+          { index: 8, language: "it", label: "Italian" },
+        ],
+      }),
+    ).toBe(5);
+  });
+
+  it("returns null when no audio tracks are advertised", () => {
+    expect(
+      audioStreamIndexFromSource({
+        provider: "jellyfin",
+        delivery: { mode: "proxy", url: "/api/playback/jellyfin/stream/x?audioStreamIndex=1" },
+        directPlay: true,
+      }),
+    ).toBeNull();
   });
 });

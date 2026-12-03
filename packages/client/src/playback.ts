@@ -102,6 +102,28 @@ export function textSubtitles(
   );
 }
 
+/**
+ * Active Jellyfin audio stream index from the delivery URL, falling back to the
+ * first advertised track when the playlist omits `audioStreamIndex`.
+ */
+export function audioStreamIndexFromSource(source: PlaybackSource): number | null {
+  const tracks = source.audioTracks ?? [];
+  if (!tracks.length) return null;
+  try {
+    const parsed = new URL(source.delivery.url, "http://reclinarr.local");
+    const raw = parsed.searchParams.get("audioStreamIndex");
+    if (raw != null && raw !== "") {
+      const index = Number(raw);
+      if (Number.isFinite(index) && tracks.some((track) => track.index === index)) {
+        return index;
+      }
+    }
+  } catch {
+    /* relative / opaque URLs */
+  }
+  return tracks[0]?.index ?? null;
+}
+
 export function withCatalogueDuration(
   source: PlaybackSource,
   meta?: { durationSeconds?: number; runtimeMinutes?: number } | null,

@@ -21,6 +21,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import type { KeyValueStorage, SubtitlePref } from "@reclinarr/client";
 import {
+  audioStreamIndexFromSource,
   getClient,
   getAcquisition,
   canPlayMedia,
@@ -48,6 +49,8 @@ import {
   formatPlaybackIoError,
   isBehindLiveWindowError,
   isNonRecoverableLiveError,
+  normalizeLanguageTag,
+  type AudioTrack,
   type EpisodeListItem,
   type MediaIdentity,
   type PlaybackSource,
@@ -146,6 +149,10 @@ function downloadProgressPercent(source: PlaybackSource): number | null {
   return Math.min(99, Math.round((done / total) * 100));
 }
 
+function audioTrackLabel(track: AudioTrack, ordinal: number): string {
+  return track.label || track.language?.toUpperCase() || `Track ${ordinal}`;
+}
+
 function IconButton({
   onPress,
   label,
@@ -230,6 +237,10 @@ export function PlayerScreen({
   const [error, setError] = useState<string | null>(null);
   const [subIndex, setSubIndex] = useState<number | null>(null);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>(source.subtitles ?? []);
+  const [audioTracks, setAudioTracks] = useState<AudioTrack[]>(source.audioTracks ?? []);
+  const [audioIndex, setAudioIndex] = useState<number | null>(() =>
+    audioStreamIndexFromSource(params.source),
+  );
   const [menu, setMenu] = useState<"none" | "subs" | "speed" | "episodes">("none");
   const menuRef = useRef(menu);
   menuRef.current = menu;
@@ -237,6 +248,7 @@ export function PlayerScreen({
   const [episodeSeasons, setEpisodeSeasons] = useState<number[]>([]);
   const [episodeSeason, setEpisodeSeason] = useState<number | null>(null);
   const [episodeBusy, setEpisodeBusy] = useState(false);
+  const [audioBusy, setAudioBusy] = useState(false);
   const episodeBusyRef = useRef(false);
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
@@ -283,6 +295,11 @@ export function PlayerScreen({
   const saveSubtitles = (subtitles: SubtitlePref) => {
     client
       .updatePreferences({ subtitles })
+      .catch((err) => console.error("[preferences] save failed", err));
+  };
+  const saveAudioLanguage = (language: string | null) => {
+    client
+      .updatePreferences({ audioLanguage: language })
       .catch((err) => console.error("[preferences] save failed", err));
   };
   const isLive = Boolean(params.live);
@@ -456,6 +473,9 @@ export function PlayerScreen({
 
   useEffect(() => {
     setSubtitleTracks(params.source.subtitles ?? []);
+    setAudioTracks(params.source.audioTracks ?? []);
+    setAudioIndex(audioStreamIndexFromSource(params.source));
+    setAudioBusy(false);
     // Incomplete cache HLS used to open near the live edge; don't paint a stale
     // resume scrubber position until onLoad can clamp to the packaged window.
     const incompleteCache =
@@ -1081,6 +1101,64 @@ export function PlayerScreen({
   }, [playNextEpisode]);
   const playPreviousEpisode = useCallback(() => playAdjacentEpisode(-1), [playAdjacentEpisode]);
 
+  const selectAudioTrack = useCallback(
+    async (track: AudioTrack) => {
+      if (audioBusy || audioIndex === track.index) {
+        setMenu("none");
+        return;
+      }
+      if (!identity || isLive) {
+        setAudioIndex(track.index);
+        const lang = normalizeLanguageTag(track.language) ?? null;
+        if (lang) saveAudioLanguage(lang);
+        trackFeature("audio_language_change");
+        setMenu("none");
+        return;
+      }
+      setAudioBusy(true);
+      setError(null);
+      reveal(true);
+      try {
+        const nextSource = await resolvePlaybackForPlay(identity, {
+          startPositionSeconds: positionRef.current,
+          audioStreamIndex: track.index,
+          meta:
+            source.durationSeconds != null && source.durationSeconds > 0
+              ? { durationSeconds: source.durationSeconds }
+              : null,
+        });
+        const lang = normalizeLanguageTag(track.language) ?? null;
+        if (lang) saveAudioLanguage(lang);
+        trackFeature("audio_language_change");
+        setMenu("none");
+        onReplaceParams({
+          source: nextSource,
+          title: params.title,
+          identity,
+          live: params.live,
+          channelUuid: params.channelUuid,
+          liveChannels: params.liveChannels,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not switch audio");
+        setAudioBusy(false);
+      }
+    },
+    [
+      audioBusy,
+      audioIndex,
+      identity,
+      isLive,
+      onReplaceParams,
+      params.channelUuid,
+      params.live,
+      params.liveChannels,
+      params.title,
+      reveal,
+      source.durationSeconds,
+    ],
+  );
+
   const openEpisodesMenu = useCallback(() => {
     if (!isEpisodePlayback) return;
     setMenu((m) => (m === "episodes" ? "none" : "episodes"));
@@ -1107,6 +1185,8 @@ export function PlayerScreen({
   const canPlayPrevious =
     !episodeItems.length || Boolean(previousEpisode && canPlayMedia(previousEpisode));
   const canPlayNext = !episodeItems.length || Boolean(nextEpisode && canPlayMedia(nextEpisode));
+  // Hide Next once we know there is no playable following episode.
+  const showNextEpisode = isEpisodePlayback && canPlayNext;
   const canAutoplay = Boolean(nextEpisode && canPlayMedia(nextEpisode));
 
   useEffect(() => {
@@ -1609,20 +1689,16 @@ export function PlayerScreen({
                     >
                       <NfPreviousEpisodeIcon size={28} />
                     </IconButton>
-                    <IconButton
-                      onPress={() => void playNextEpisodeByUser()}
-                      label={
-                        episodeBusy
-                          ? "Loading next episode"
-                          : canPlayNext
-                            ? "Next episode"
-                            : "No next episode"
-                      }
-                      disabled={episodeBusy || !canPlayNext}
-                      onTvFocusChange={onChromeFocusChange}
-                    >
-                      <NfNextEpisodeIcon size={28} />
-                    </IconButton>
+                    {showNextEpisode ? (
+                      <IconButton
+                        onPress={() => void playNextEpisodeByUser()}
+                        label={episodeBusy ? "Loading next episode" : "Next episode"}
+                        disabled={episodeBusy}
+                        onTvFocusChange={onChromeFocusChange}
+                      >
+                        <NfNextEpisodeIcon size={28} />
+                      </IconButton>
+                    ) : null}
                   </>
                 ) : null}
                 <IconButton
@@ -1698,44 +1774,85 @@ export function PlayerScreen({
             </View>
 
             {menu === "subs" ? (
-              <View style={styles.menu}>
-                <Text style={styles.menuHeading}>Subtitles</Text>
-                <Pressable
-                  hasTVPreferredFocus={Platform.isTV}
-                  onFocus={() => onChromeFocusChange(true)}
-                  onBlur={() => onChromeFocusChange(false)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: subIndex === null }}
-                  onPress={() => {
-                    setSubIndex(null);
-                    saveSubtitles({ mode: "off" });
-                    trackFeature("subtitle_change");
-                    setMenu("none");
-                  }}
-                  style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
-                >
-                  <Text style={[styles.menuItem, subIndex === null && styles.menuItemActive]}>Off</Text>
-                </Pressable>
-                {textSubtitles(subtitleTracks).map((t, i) => (
+              <View style={[styles.menu, styles.audioSubsMenu]}>
+                {audioTracks.length ? (
+                  <View style={styles.menuColumn}>
+                    <Text style={styles.menuHeading}>Audio Language</Text>
+                    {audioTracks.map((track, i) => (
+                      <Pressable
+                        key={`audio-${track.index}-${i}`}
+                        hasTVPreferredFocus={Platform.isTV && i === 0}
+                        onFocus={() => onChromeFocusChange(true)}
+                        onBlur={() => onChromeFocusChange(false)}
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          selected: audioIndex === track.index,
+                          disabled: audioBusy,
+                        }}
+                        disabled={audioBusy}
+                        style={(state) => [
+                          styles.menuBtn,
+                          isTvFocused(state) && styles.menuBtnFocused,
+                          audioBusy && styles.iconBtnDisabled,
+                        ]}
+                        onPress={() => void selectAudioTrack(track)}
+                      >
+                        <Text
+                          style={[
+                            styles.menuItem,
+                            audioIndex === track.index && styles.menuItemActive,
+                          ]}
+                        >
+                          {audioTrackLabel(track, i + 1)}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+                <View style={styles.menuColumn}>
+                  <Text style={styles.menuHeading}>Subtitles</Text>
                   <Pressable
-                    key={`${t.language}-${i}`}
+                    hasTVPreferredFocus={Platform.isTV && !audioTracks.length}
                     onFocus={() => onChromeFocusChange(true)}
                     onBlur={() => onChromeFocusChange(false)}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: subIndex === i }}
+                    accessibilityState={{ selected: subIndex === null }}
                     onPress={() => {
-                      setSubIndex(i);
-                      saveSubtitles(subtitlePrefForTrack(t));
+                      setSubIndex(null);
+                      saveSubtitles({ mode: "off" });
                       trackFeature("subtitle_change");
                       setMenu("none");
                     }}
                     style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
                   >
-                    <Text style={[styles.menuItem, subIndex === i && styles.menuItemActive]}>
-                      {t.label || t.language || `Track ${i + 1}`}
+                    <Text style={[styles.menuItem, subIndex === null && styles.menuItemActive]}>
+                      Off
                     </Text>
                   </Pressable>
-                ))}
+                  {textSubtitles(subtitleTracks).map((t, i) => (
+                    <Pressable
+                      key={`${t.language}-${i}`}
+                      onFocus={() => onChromeFocusChange(true)}
+                      onBlur={() => onChromeFocusChange(false)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: subIndex === i }}
+                      style={(state) => [
+                        styles.menuBtn,
+                        isTvFocused(state) && styles.menuBtnFocused,
+                      ]}
+                      onPress={() => {
+                        setSubIndex(i);
+                        saveSubtitles(subtitlePrefForTrack(t));
+                        trackFeature("subtitle_change");
+                        setMenu("none");
+                      }}
+                    >
+                      <Text style={[styles.menuItem, subIndex === i && styles.menuItemActive]}>
+                        {t.label || t.language || `Track ${i + 1}`}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             ) : null}
 
@@ -2106,6 +2223,21 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     minWidth: 180,
+    gap: 2,
+  },
+  audioSubsMenu: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-start",
+    columnGap: 28,
+    rowGap: 12,
+    minWidth: 220,
+    maxWidth: 560,
+  },
+  menuColumn: {
+    minWidth: 160,
+    flexGrow: 1,
+    flexBasis: 160,
     gap: 2,
   },
   menuHeading: {
