@@ -31,6 +31,8 @@ function browserOrigin(): string {
 }
 
 export function absoluteUrl(url: string, origin: string): string {
+  // Local offline files and content URIs must stay untouched.
+  if (/^(file|content):/i.test(url)) return url;
   try {
     const base = origin || browserOrigin() || "http://localhost:8787";
     return new URL(url, base).href;
@@ -48,6 +50,7 @@ export function playbackMediaUrl(
   origin: string,
   sessionId?: string | null,
 ): string {
+  if (/^(file|content):/i.test(url)) return url;
   const href = absoluteUrl(url, origin);
   if (!sessionId) return href;
   try {

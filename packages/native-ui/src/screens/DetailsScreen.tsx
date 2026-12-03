@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -16,7 +16,14 @@ import {
 import Svg, { Circle } from "react-native-svg";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isWatchedByAvailability, pickNextUpEpisode } from "@reclinarr/shared";
-import type { Acquisition, CreditPerson, EpisodeListItem, Media } from "@reclinarr/shared";
+import type {
+  Acquisition,
+  CreditPerson,
+  EpisodeListItem,
+  Media,
+  MediaIdentity,
+  PlaybackSource,
+} from "@reclinarr/shared";
 import {
   actionLabel,
   cancelAcquisition,
@@ -532,6 +539,8 @@ export function DetailsScreen({
   focusMode = "touch",
   appearance = "native",
   layout,
+  renderExtraActions,
+  preferLocalPlayback,
 }: {
   nav: ScreenNav;
   params: DetailsParams;
@@ -539,6 +548,10 @@ export function DetailsScreen({
   focusMode?: "touch" | "tv";
   appearance?: Appearance;
   layout?: NativeLayout;
+  /** Mobile offline download (and similar) actions after Play / Cache. */
+  renderExtraActions?: (ctx: { media: Media }) => ReactNode;
+  /** Prefer a completed device download when opening Play. */
+  preferLocalPlayback?: (identity: MediaIdentity) => Promise<PlaybackSource | null>;
 }) {
   const qc = useQueryClient();
   const iptvEnabled = useIptvEnabled();
@@ -867,18 +880,21 @@ export function DetailsScreen({
       const title = target
         ? `${media.metadata.title} S${target.seasonNumber}E${target.episodeNumber}`
         : media.metadata.title;
-      const source = await resolvePlaybackForPlay(identity, {
-        meta,
-        onBuffering: ({ bytesDownloaded = 0, totalBytes }) => {
-          if (totalBytes && totalBytes > 0) {
-            setBufferStatus(
-              `Buffering… ${Math.min(99, Math.round((bytesDownloaded / totalBytes) * 100))}%`,
-            );
-          } else {
-            setBufferStatus(`Buffering… ${Math.round(bytesDownloaded / 1_000_000)} MB`);
-          }
-        },
-      });
+      const local = preferLocalPlayback ? await preferLocalPlayback(identity) : null;
+      const source =
+        local ??
+        (await resolvePlaybackForPlay(identity, {
+          meta,
+          onBuffering: ({ bytesDownloaded = 0, totalBytes }) => {
+            if (totalBytes && totalBytes > 0) {
+              setBufferStatus(
+                `Buffering… ${Math.min(99, Math.round((bytesDownloaded / totalBytes) * 100))}%`,
+              );
+            } else {
+              setBufferStatus(`Buffering… ${Math.round(bytesDownloaded / 1_000_000)} MB`);
+            }
+          },
+        }));
       return { source, title, identity: source.resolvedIdentity ?? identity };
     },
     onSuccess: ({ source, title, identity }) => {
@@ -895,9 +911,12 @@ export function DetailsScreen({
   const playEpisode = useMutation({
     mutationFn: async (ep: EpisodeListItem) => {
       setBufferStatus("Resolving…");
-      const source = await resolvePlaybackForPlay(ep.identity, {
-        meta: { runtimeMinutes: ep.runtimeMinutes },
-      });
+      const local = preferLocalPlayback ? await preferLocalPlayback(ep.identity) : null;
+      const source =
+        local ??
+        (await resolvePlaybackForPlay(ep.identity, {
+          meta: { runtimeMinutes: ep.runtimeMinutes },
+        }));
       return { source, ep };
     },
     onSuccess: ({ source, ep }) => {
@@ -1541,6 +1560,7 @@ export function DetailsScreen({
                           showFocusRing={tv}
                         />
                       ) : null}
+                      {renderExtraActions?.({ media })}
                       {listType && listTmdb ? (
                         <PillButton
                           label={
@@ -1783,6 +1803,7 @@ export function DetailsScreen({
                   onPress={onDownloadPillPress}
                 />
               ) : null}
+              {renderExtraActions?.({ media })}
               {!demo && acquisitionId &&
               (acquisition.data?.item.state === "downloading" || acquisition.data?.item.state === "queued") ? (
                 <Button

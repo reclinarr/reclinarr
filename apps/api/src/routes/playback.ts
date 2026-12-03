@@ -55,6 +55,8 @@ export async function registerPlaybackRoutes(
         /** Settings default max — caps availableQualities on the source. */
         settingsMaxQuality: z.enum(["auto", "2160", "1080", "720", "480"]).optional(),
         deviceProfile: z.enum(["web", "ios", "android"]).optional(),
+        /** Progressive file URL for mobile offline downloads (Jellyfin library only). */
+        forOfflineDownload: z.boolean().optional(),
       })
       .parse(req.body);
 
@@ -70,7 +72,8 @@ export async function registerPlaybackRoutes(
       videoQuality: body.videoQuality,
       settingsMaxQuality: body.settingsMaxQuality,
       deviceProfile: body.deviceProfile,
-      libraryOnly: isDemoSession(ctx, session),
+      forOfflineDownload: body.forOfflineDownload,
+      libraryOnly: isDemoSession(ctx, session) || Boolean(body.forOfflineDownload),
     });
     if (!result) {
       const err = new Error("No playable source") as Error & { statusCode: number };
