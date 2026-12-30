@@ -231,6 +231,14 @@ export function HomeScreen({
               rememberRailFocus("home", { rowId: row.id, index });
               playMedia.mutate(media);
             }}
+            onSeeAll={
+              row.id === "mylist" && nav.openMyList
+                ? () => {
+                    rememberRailFocus("home", null);
+                    nav.openMyList?.();
+                  }
+                : undefined
+            }
             onRemoveFromContinueWatching={
               row.id === "continue"
                 ? (media) => {
