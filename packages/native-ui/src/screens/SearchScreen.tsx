@@ -53,7 +53,10 @@ export function SearchScreen({
         home().catch(() => ({ rows: [] as HomeRow[] })),
         discoverTrending(1).catch(() => ({ items: [] as Media[] })),
       ]);
-      const trendingRow = homeRows.rows.find((r: HomeRow) => r.id === "trending" || r.id === "top10");
+      const trendingRow = homeRows.rows.find(
+        (r: HomeRow) =>
+          r.id === "trending" || r.id === "top10" || r.id.startsWith("top10-"),
+      );
       return {
         trending: trendingRow?.items?.length ? trendingRow.items : trending.items,
         popularMovies: homeRows.rows.find((r: HomeRow) => r.id === "popular-movies")?.items ?? [],

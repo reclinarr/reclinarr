@@ -26,6 +26,46 @@ const popularMovie: Media = {
   preferredAction: "REQUEST",
 };
 
+function catalogEntry(mediaType: "movie" | "tv", tmdbId: number, title: string, year: number): Media {
+  return {
+    identity: { tmdbId, mediaType },
+    metadata: { title, year, overview: `Mock ${mediaType} ${title}` },
+    availability: [{ provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" }],
+    preferredAction: "REQUEST",
+  };
+}
+
+/** Enough titles for Netflix-style Top 10 rails in mock mode. */
+const mockMovies: Media[] = [
+  popularMovie,
+  requestableMovie,
+  catalogEntry("movie", 550, "Fight Club", 1999),
+  catalogEntry("movie", 680, "Pulp Fiction", 1994),
+  catalogEntry("movie", 155, "The Dark Knight", 2008),
+  catalogEntry("movie", 13, "Forrest Gump", 1994),
+  catalogEntry("movie", 11, "Star Wars", 1977),
+  catalogEntry("movie", 603, "The Matrix", 1999),
+  catalogEntry("movie", 497, "The Green Mile", 1999),
+  catalogEntry("movie", 122, "The Lord of the Rings: The Return of the King", 2003),
+  catalogEntry("movie", 424, "Schindler's List", 1993),
+  catalogEntry("movie", 278, "The Shawshank Redemption", 1994),
+];
+
+const mockSeries: Media[] = [
+  trendingTv,
+  catalogEntry("tv", 1399, "Game of Thrones", 2011),
+  catalogEntry("tv", 66732, "Stranger Things", 2016),
+  catalogEntry("tv", 94605, "Arcane", 2021),
+  catalogEntry("tv", 87108, "Chernobyl", 2019),
+  catalogEntry("tv", 100088, "The Last of Us", 2023),
+  catalogEntry("tv", 94997, "House of the Dragon", 2022),
+  catalogEntry("tv", 1429, "Attack on Titan", 2013),
+  catalogEntry("tv", 60625, "Rick and Morty", 2013),
+  catalogEntry("tv", 71912, "The Witcher", 2019),
+  catalogEntry("tv", 1402, "The Walking Dead", 2010),
+  catalogEntry("tv", 82856, "The Mandalorian", 2019),
+];
+
 type MockRequestState = {
   requestedAt: number;
   /** Simulated download percent once processing starts. */
@@ -91,25 +131,25 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }
 
   async discoverTrending(opts?: { mediaType?: "movie" | "tv" }): Promise<Media[]> {
-    if (opts?.mediaType === "tv") return [this.withRequestState(trendingTv)];
-    if (opts?.mediaType === "movie") return [this.withRequestState(requestableMovie), this.withRequestState(popularMovie)];
-    return [this.withRequestState(requestableMovie), this.withRequestState(trendingTv), this.withRequestState(popularMovie)];
+    if (opts?.mediaType === "tv") return mockSeries.map((m) => this.withRequestState(m));
+    if (opts?.mediaType === "movie") return mockMovies.map((m) => this.withRequestState(m));
+    return [...mockMovies.slice(0, 6), ...mockSeries.slice(0, 6)].map((m) => this.withRequestState(m));
   }
 
   async discoverMovies(opts?: { page?: number; genreId?: number }): Promise<Media[]> {
     void opts;
-    return [this.withRequestState(popularMovie), this.withRequestState(requestableMovie)];
+    return mockMovies.map((m) => this.withRequestState(m));
   }
 
   async discoverTv(opts?: { page?: number; genreId?: number }): Promise<Media[]> {
     void opts;
-    return [this.withRequestState(trendingTv)];
+    return mockSeries.map((m) => this.withRequestState(m));
   }
 
   async search(query: string): Promise<Media[]> {
     if (!query.trim()) return [];
     const q = query.toLowerCase();
-    return [requestableMovie, popularMovie, trendingTv]
+    return [...mockMovies, ...mockSeries]
       .map((m) => this.withRequestState(m))
       .filter((m) => m.metadata.title.toLowerCase().includes(q) || q.length < 2);
   }
@@ -129,12 +169,12 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }
 
   async getSimilar(mediaType: "movie" | "tv", _tmdbId: number): Promise<Media[]> {
-    const pool = [requestableMovie, popularMovie, trendingTv].map((m) => this.withRequestState(m));
+    const pool = [...mockMovies, ...mockSeries].map((m) => this.withRequestState(m));
     return pool.filter((m) => m.identity.mediaType === mediaType).slice(0, 8);
   }
 
   async getDetails(mediaType: "movie" | "tv", tmdbId: number): Promise<Media | null> {
-    const all = [requestableMovie, popularMovie, trendingTv].map(withAction);
+    const all = [...mockMovies, ...mockSeries].map(withAction);
     const found = all.find(
       (m) => m.identity.tmdbId === tmdbId && m.identity.mediaType === mediaType,
     );
@@ -188,7 +228,7 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }): Promise<{ items: MediaRequestSummary[]; total: number }> {
     const items: MediaRequestSummary[] = [...this.requested.entries()].map(([key, state], i) => {
       const [mediaType, tmdbId] = key.split(":");
-      const media = [requestableMovie, popularMovie, trendingTv].find(
+      const media = [...mockMovies, ...mockSeries].find(
         (m) => String(m.identity.tmdbId) === tmdbId,
       );
       const seerr = mockSeerrAvailability(state);

@@ -222,7 +222,7 @@ export function HomeScreen({
             appearance={appearance}
             showFocusRing={tv}
             railIndex={rowIndex}
-            ranked={row.id === "top10"}
+            ranked={row.id === "top10" || row.id.startsWith("top10-")}
             onOpen={(media, index) => {
               rememberRailFocus("home", { rowId: row.id, index });
               open(media);
