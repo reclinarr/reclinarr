@@ -74,6 +74,7 @@ import {
   NfAirPlayIcon,
   NfAudioSubsIcon,
   NfBackIcon,
+  NfCastIcon,
   NfEpisodesIcon,
   NfForward10Icon,
   NfFullscreenIcon,
@@ -263,6 +264,8 @@ export function PlayerScreen({
   const [fullscreen, setFullscreen] = useState(false);
   const [airPlayAvailable, setAirPlayAvailable] = useState(false);
   const [airPlayActive, setAirPlayActive] = useState(false);
+  const [castAvailable, setCastAvailable] = useState(false);
+  const [castActive, setCastActive] = useState(false);
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   /** Waiting on network / demux before or during playback. */
@@ -487,13 +490,20 @@ export function PlayerScreen({
   }, []);
 
   const airPlayUnsub = useRef<(() => void) | null>(null);
+  const castUnsub = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
       airPlayUnsub.current?.();
       airPlayUnsub.current = null;
+      castUnsub.current?.();
+      castUnsub.current = null;
     },
     [],
   );
+
+  useEffect(() => {
+    transportRef.current?.setCastMedia?.({ title: params.title });
+  }, [params.title]);
 
   useEffect(() => {
     setSubtitleTracks(params.source.subtitles ?? []);
@@ -970,6 +980,16 @@ export function PlayerScreen({
     transportRef.current?.showAirPlayPicker?.();
     reveal();
   }, [reveal]);
+
+  const openCast = useCallback(() => {
+    const t = transportRef.current;
+    if (!t?.showCastPicker) return;
+    t.setCastMedia?.({
+      title: params.title,
+      startSeconds: position,
+    });
+    void Promise.resolve(t.showCastPicker()).finally(() => reveal());
+  }, [params.title, position, reveal]);
 
   const applyRate = useCallback(
     (next: number) => {
@@ -1572,6 +1592,10 @@ export function PlayerScreen({
             transportRef.current = t;
             t.setMuted(muted);
             t.setRate(rate);
+            t.setCastMedia?.({
+              title: params.title,
+              startSeconds: position,
+            });
             airPlayUnsub.current?.();
             setAirPlayAvailable(Boolean(t.isAirPlayAvailable?.()));
             setAirPlayActive(Boolean(t.isAirPlayActive?.()));
@@ -1579,6 +1603,14 @@ export function PlayerScreen({
               t.onAirPlayChange?.(() => {
                 setAirPlayAvailable(Boolean(t.isAirPlayAvailable?.()));
                 setAirPlayActive(Boolean(t.isAirPlayActive?.()));
+              }) ?? null;
+            castUnsub.current?.();
+            setCastAvailable(Boolean(t.isCastAvailable?.()));
+            setCastActive(Boolean(t.isCastActive?.()));
+            castUnsub.current =
+              t.onCastChange?.(() => {
+                setCastAvailable(Boolean(t.isCastAvailable?.()));
+                setCastActive(Boolean(t.isCastActive?.()));
               }) ?? null;
           }}
         />
@@ -1877,6 +1909,15 @@ export function PlayerScreen({
                     onTvFocusChange={onChromeFocusChange}
                   >
                     <NfAirPlayIcon size={26} color={airPlayActive ? colors.accent : "#fff"} />
+                  </IconButton>
+                ) : null}
+                {Platform.OS === "web" && castAvailable && !isLive ? (
+                  <IconButton
+                    onPress={openCast}
+                    label={castActive ? "Casting" : "Cast"}
+                    onTvFocusChange={onChromeFocusChange}
+                  >
+                    <NfCastIcon size={26} color={castActive ? colors.accent : "#fff"} />
                   </IconButton>
                 ) : null}
                 {Platform.OS === "web" ? (
