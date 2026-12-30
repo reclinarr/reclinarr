@@ -84,27 +84,33 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
     return { id: this.id, status: "ok", message: "mock", capabilities: this.capabilities() };
   }
 
+  /** Seerr reports current request state on every list, not just on details. */
+  private withRequestState(media: Media): Media {
+    const state = this.requested.get(`${media.identity.mediaType}:${media.identity.tmdbId}`);
+    return withAction(state ? { ...media, availability: [mockSeerrAvailability(state)] } : media);
+  }
+
   async discoverTrending(opts?: { mediaType?: "movie" | "tv" }): Promise<Media[]> {
-    if (opts?.mediaType === "tv") return [withAction(trendingTv)];
-    if (opts?.mediaType === "movie") return [withAction(requestableMovie), withAction(popularMovie)];
-    return [withAction(requestableMovie), withAction(trendingTv), withAction(popularMovie)];
+    if (opts?.mediaType === "tv") return [this.withRequestState(trendingTv)];
+    if (opts?.mediaType === "movie") return [this.withRequestState(requestableMovie), this.withRequestState(popularMovie)];
+    return [this.withRequestState(requestableMovie), this.withRequestState(trendingTv), this.withRequestState(popularMovie)];
   }
 
   async discoverMovies(opts?: { page?: number; genreId?: number }): Promise<Media[]> {
     void opts;
-    return [withAction(popularMovie), withAction(requestableMovie)];
+    return [this.withRequestState(popularMovie), this.withRequestState(requestableMovie)];
   }
 
   async discoverTv(opts?: { page?: number; genreId?: number }): Promise<Media[]> {
     void opts;
-    return [withAction(trendingTv)];
+    return [this.withRequestState(trendingTv)];
   }
 
   async search(query: string): Promise<Media[]> {
     if (!query.trim()) return [];
     const q = query.toLowerCase();
     return [requestableMovie, popularMovie, trendingTv]
-      .map(withAction)
+      .map((m) => this.withRequestState(m))
       .filter((m) => m.metadata.title.toLowerCase().includes(q) || q.length < 2);
   }
 
@@ -123,7 +129,7 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }
 
   async getSimilar(mediaType: "movie" | "tv", _tmdbId: number): Promise<Media[]> {
-    const pool = [requestableMovie, popularMovie, trendingTv].map(withAction);
+    const pool = [requestableMovie, popularMovie, trendingTv].map((m) => this.withRequestState(m));
     return pool.filter((m) => m.identity.mediaType === mediaType).slice(0, 8);
   }
 
