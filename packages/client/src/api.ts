@@ -80,6 +80,7 @@ export const TELEMETRY_FEATURES = [
   "download",
   "my_list_add",
   "my_list_remove",
+  "continue_watching_remove",
   "live_favourite",
   "live_tune",
   "live_zap",
@@ -732,6 +733,18 @@ export class ReclinarrClient {
     return result;
   }
 
+  async removeFromContinueWatching(identity: MediaIdentity & { title?: string; posterUrl?: string }) {
+    const result = await this.request<{ ok: true; hidden: true; items: string[] }>(
+      "/api/continue-watching/remove",
+      {
+        method: "POST",
+        body: JSON.stringify(identity),
+      },
+    );
+    this.trackFeature("continue_watching_remove");
+    return result;
+  }
+
   adminServices() {
     return this.request<AdminServicesResponse>("/api/admin/services");
   }
@@ -1328,6 +1341,12 @@ export function myListHas(type: "movie" | "tv", tmdbId: number) {
 
 export function toggleMyList(type: "movie" | "tv", tmdbId: number) {
   return getClient().toggleMyList(type, tmdbId);
+}
+
+export function removeFromContinueWatching(
+  identity: Parameters<ReclinarrClient["removeFromContinueWatching"]>[0],
+) {
+  return getClient().removeFromContinueWatching(identity);
 }
 
 export function adminServices() {
