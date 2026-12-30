@@ -7,7 +7,8 @@ import { isDemoSession, requireAuth } from "../plugins/auth.js";
 import { jellyfinTmdbIndex } from "../db/schema.js";
 import { IptvProgressStore } from "../services/iptv-progress.js";
 import { buildHomeDiscoveryRails, buildTop10Rails } from "../services/catalog-rails.js";
-import { applyTmdbArtwork, resolveMediaByTmdb } from "../services/media-enrichment.js";
+import { libraryKeysFor } from "../services/library-membership.js";
+import { applyTmdbArtwork, enrichDiscoveryRow, resolveMediaByTmdb } from "../services/media-enrichment.js";
 import { continueSeriesKey, hydrateContinueWatching } from "../services/home-continue.js";
 
 /** Prefer a real next episode from Dispatcharr/Jellyfin catalogues (handles season wrap). */
@@ -103,13 +104,16 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
     const { userContext, session } = await requireAuth(req);
     const demo = isDemoSession(ctx, session);
 
-    const [continueWatching, nextUp, recentlyAdded, discoveryRails, top10Rails] = await Promise.all([
-      ctx.jellyfin.getContinueWatching(userContext).catch(() => []),
-      ctx.jellyfin.getNextUp(userContext).catch(() => []),
-      ctx.jellyfin.getRecentlyAdded(userContext).catch(() => []),
-      demo ? [] : buildHomeDiscoveryRails(ctx),
-      demo ? [] : buildTop10Rails(ctx),
-    ]);
+    const libraryKeysLoad = demo ? Promise.resolve(new Set<string>()) : libraryKeysFor(ctx, userContext);
+    const [continueWatching, nextUp, recentlyAdded, libraryKeys, discoveryRails, top10Rails] =
+      await Promise.all([
+        ctx.jellyfin.getContinueWatching(userContext).catch(() => []),
+        ctx.jellyfin.getNextUp(userContext).catch(() => []),
+        ctx.jellyfin.getRecentlyAdded(userContext).catch(() => []),
+        libraryKeysLoad,
+        demo ? [] : buildHomeDiscoveryRails(ctx, libraryKeysLoad),
+        demo ? [] : buildTop10Rails(ctx, libraryKeysLoad),
+      ]);
     const [libraryContinue, iptvContinue] = await Promise.all([
       hydrateContinueWatching(ctx, userContext, continueWatching),
       hydrateContinueWatching(ctx, userContext, iptvProgress.listContinue(session.jellyfinUserId)),
@@ -175,10 +179,13 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
     const jfContinue = libraryContinue.filter(isPlayableContinue);
     const jfKeys = new Set(jfContinue.map(continueKey));
     // Lists are newest-first — keep the most recently watched episode per series.
-    const mergedContinue = dedupeContinueBySeries([
-      ...jfContinue,
-      ...iptvContinue.filter((m) => isPlayableContinue(m) && !jfKeys.has(continueKey(m))),
-    ]);
+    const mergedContinue = ctx.continueWatchingHide.filterVisible(
+      session.jellyfinUserId,
+      dedupeContinueBySeries([
+        ...jfContinue,
+        ...iptvContinue.filter((m) => isPlayableContinue(m) && !jfKeys.has(continueKey(m))),
+      ]),
+    );
 
     const nextKeys = new Set(
       nextUp.map(
@@ -239,8 +246,7 @@ export async function registerHomeRoutes(app: FastifyInstance, ctx: AppContext):
     const discovery = ctx.seerr as DiscoveryProvider;
     if (!demo && seedType && seedTmdb && discovery.getSimilar) {
       const similar = await discovery.getSimilar(seedType, seedTmdb).catch(() => [] as Media[]);
-      const { enrichDiscoveryRow } = await import("../services/media-enrichment.js");
-      const enriched = enrichDiscoveryRow(ctx, similar).slice(0, 18);
+      const enriched = enrichDiscoveryRow(ctx, similar, { libraryKeys }).slice(0, 18);
       if (enriched.length > 0) {
         const label = seed.metadata.title?.replace(/\s*S\d+E\d+\s*$/i, "").trim() || "this title";
         becauseRail = [

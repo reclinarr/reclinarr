@@ -22,6 +22,7 @@ export {
   myList,
   myListHas,
   toggleMyList,
+  removeFromContinueWatching,
   syncPreferences,
   adminServices,
   testAdminService,

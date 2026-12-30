@@ -313,6 +313,29 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
     };
   }
 
+  async listLibraryTitles(
+    userContext: UserContext,
+  ): Promise<Array<{ mediaType: "movie" | "tv"; tmdbId: number }>> {
+    const { data } = await this.httpFor(userContext).request("GET", "/Items", {
+      query: {
+        Recursive: true,
+        userId: userContext.jellyfinUserId,
+        IncludeItemTypes: "Movie,Series",
+        // Whole library in one call, so ask only for what identifies a playable title.
+        Fields: "ProviderIds,Path",
+        EnableImages: false,
+        EnableUserData: false,
+        EnableTotalRecordCount: false,
+      },
+      schema: JellyfinItemsResponseSchema,
+    });
+    return (data.Items ?? []).flatMap((item) => {
+      const tmdbId = extractTmdbId(item);
+      if (tmdbId === undefined || !hasPlayableMedia(item)) return [];
+      return [{ mediaType: item.Type === "Series" ? ("tv" as const) : ("movie" as const), tmdbId }];
+    });
+  }
+
   async listEpisodesForSeries(userContext: UserContext, seriesItemId: string): Promise<Media[]> {
     if (!seriesItemId) return [];
     const { data } = await this.httpFor(userContext).request(
@@ -671,6 +694,35 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       );
     } catch {
       /* ignore — Continue Watching may lag until the next successful write */
+    }
+  }
+
+  /**
+   * Best-effort hide from Jellyfin Continue Watching without wiping progress.
+   * Tries Emby-compatible HideFromResume, then newer ResumeOverride; ignores
+   * servers that lack both. Reclinarr still persists its own CW denylist.
+   */
+  async hideFromContinueWatching(userContext: UserContext, itemId: string): Promise<boolean> {
+    const http = this.httpFor(userContext);
+    const userId = encodeURIComponent(userContext.jellyfinUserId);
+    const id = encodeURIComponent(itemId);
+    try {
+      await http.request("POST", `/Users/${userId}/Items/${id}/HideFromResume`, {
+        query: { Hide: true },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      /* try newer override route */
+    }
+    try {
+      await http.request("POST", `/UserItems/${id}/ResumeOverride`, {
+        query: { userId: userContext.jellyfinUserId },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      return false;
     }
   }
 

@@ -124,27 +124,33 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
     return { id: this.id, status: "ok", message: "mock", capabilities: this.capabilities() };
   }
 
+  /** Seerr reports current request state on every list, not just on details. */
+  private withRequestState(media: Media): Media {
+    const state = this.requested.get(`${media.identity.mediaType}:${media.identity.tmdbId}`);
+    return withAction(state ? { ...media, availability: [mockSeerrAvailability(state)] } : media);
+  }
+
   async discoverTrending(opts?: { mediaType?: "movie" | "tv" }): Promise<Media[]> {
-    if (opts?.mediaType === "tv") return mockSeries.map(withAction);
-    if (opts?.mediaType === "movie") return mockMovies.map(withAction);
-    return [...mockMovies.slice(0, 6), ...mockSeries.slice(0, 6)].map(withAction);
+    if (opts?.mediaType === "tv") return mockSeries.map((m) => this.withRequestState(m));
+    if (opts?.mediaType === "movie") return mockMovies.map((m) => this.withRequestState(m));
+    return [...mockMovies.slice(0, 6), ...mockSeries.slice(0, 6)].map((m) => this.withRequestState(m));
   }
 
   async discoverMovies(opts?: { page?: number; genreId?: number }): Promise<Media[]> {
     void opts;
-    return mockMovies.map(withAction);
+    return mockMovies.map((m) => this.withRequestState(m));
   }
 
   async discoverTv(opts?: { page?: number; genreId?: number }): Promise<Media[]> {
     void opts;
-    return mockSeries.map(withAction);
+    return mockSeries.map((m) => this.withRequestState(m));
   }
 
   async search(query: string): Promise<Media[]> {
     if (!query.trim()) return [];
     const q = query.toLowerCase();
     return [...mockMovies, ...mockSeries]
-      .map(withAction)
+      .map((m) => this.withRequestState(m))
       .filter((m) => m.metadata.title.toLowerCase().includes(q) || q.length < 2);
   }
 
@@ -163,7 +169,7 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }
 
   async getSimilar(mediaType: "movie" | "tv", _tmdbId: number): Promise<Media[]> {
-    const pool = [...mockMovies, ...mockSeries].map(withAction);
+    const pool = [...mockMovies, ...mockSeries].map((m) => this.withRequestState(m));
     return pool.filter((m) => m.identity.mediaType === mediaType).slice(0, 8);
   }
 

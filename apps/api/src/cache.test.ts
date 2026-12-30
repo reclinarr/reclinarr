@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Media } from "@reclinarr/shared";
-import { MemoryCache, invalidateSeerrTitle, withSeerrCache } from "./cache.js";
+import { MemoryCache, invalidateSeerrTitle, isRequestInFlight, withSeerrCache } from "./cache.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -59,8 +59,21 @@ describe("MemoryCache", () => {
   });
 });
 
+describe("MemoryCache invalidation", () => {
+  it("does not store a load that was invalidated while running", async () => {
+    const cache = new MemoryCache();
+    let finish!: (value: string) => void;
+    const stale = cache.getOrLoad("k", 1000, () => new Promise<string>((resolve) => (finish = resolve)));
+    cache.delete("k");
+    await expect(cache.getOrLoad("k", 1000, async () => "fresh")).resolves.toBe("fresh");
+    finish("stale");
+    await expect(stale).resolves.toBe("stale");
+    expect(cache.get("k")).toBe("fresh");
+  });
+});
+
 function media(title: string): Media {
-  return { metadata: { title }, availability: [] } as unknown as Media;
+  return { identity: {}, metadata: { title }, availability: [] } as unknown as Media;
 }
 
 function fakeSeerr() {
@@ -116,5 +129,108 @@ describe("withSeerrCache", () => {
     await cached.getDetails("movie", 8);
     expect(seerr.getDetails).toHaveBeenCalledTimes(5);
     expect(seerr.listTvEpisodes).toHaveBeenCalledTimes(2);
+  });
+});
+
+type SeerrState = Extract<Media["availability"][number], { provider: "seerr" }>;
+
+const IDLE: Partial<SeerrState> = { requestable: true, mediaStatus: "UNKNOWN" };
+const PENDING: Partial<SeerrState> = { mediaStatus: "PENDING", requestStatus: "PENDING" };
+
+function title(tmdbId: number, state: Partial<SeerrState>): Media {
+  return {
+    identity: { tmdbId, mediaType: "movie" },
+    metadata: { title: `Movie ${tmdbId}` },
+    availability: [{ provider: "seerr", requestable: false, ...state }],
+    preferredAction: "NONE",
+  };
+}
+
+describe("isRequestInFlight", () => {
+  it.each([
+    ["pending approval", PENDING, true],
+    ["approved, no release yet", { mediaStatus: "PROCESSING", requestStatus: "APPROVED" }, true],
+    ["downloading", { mediaStatus: "PARTIALLY_AVAILABLE", downloadProgress: { totalBytes: 2, bytesLeft: 1 } }, true],
+    ["never requested", IDLE, false],
+    ["available with a request left at approved", { mediaStatus: "AVAILABLE", requestStatus: "APPROVED" }, false],
+    ["declined", { mediaStatus: "UNKNOWN", requestStatus: "DECLINED" }, false],
+  ] as const)("%s", (_name, state, expected) => {
+    expect(isRequestInFlight(title(1, state as Partial<SeerrState>))).toBe(expected);
+  });
+});
+
+describe("Seerr request state in the cache", () => {
+  function setup(states: Record<number, Partial<SeerrState>>) {
+    vi.useFakeTimers();
+    const seerr = {
+      discoverTrending: vi.fn(async () => [title(1, states[1]!)]),
+      discoverMovies: vi.fn(async () => [title(2, states[2]!)]),
+      getSimilar: vi.fn(async (_type: "movie" | "tv", _id: number) => [title(1, states[1]!)]),
+      getDetails: vi.fn(async (_type: "movie" | "tv", id: number) => title(id, states[id]!)),
+      listTvEpisodes: vi.fn(async (_id: number) => [] as Media[]),
+      listRequests: vi.fn(async (_opts: { asUser: number }) => ({
+        items: [
+          { id: 1, mediaType: "movie" as const, tmdbId: 1, title: "", status: "APPROVED", mediaStatus: "PROCESSING" },
+        ],
+        total: 1,
+      })),
+    };
+    const cache = new MemoryCache();
+    return { seerr, cache, cached: withSeerrCache(seerr, cache) };
+  }
+
+  it("refreshes details on every client poll while a request is in flight, then settles", async () => {
+    const states = { 1: PENDING };
+    const { seerr, cached } = setup(states);
+    await cached.getDetails("movie", 1);
+    states[1] = { mediaStatus: "PROCESSING", downloadProgress: { totalBytes: 100, bytesLeft: 60 } };
+    vi.advanceTimersByTime(4_000);
+    const polled = await cached.getDetails("movie", 1);
+    expect(polled!.availability[0]).toMatchObject({ downloadProgress: { bytesLeft: 60 } });
+
+    states[1] = { mediaStatus: "AVAILABLE", requestStatus: "COMPLETED" };
+    vi.advanceTimersByTime(4_000);
+    await cached.getDetails("movie", 1);
+    vi.advanceTimersByTime(60_000);
+    await cached.getDetails("movie", 1);
+    expect(seerr.getDetails).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps lists without an active request for the full ttl", async () => {
+    const { seerr, cached } = setup({ 1: PENDING, 2: IDLE });
+    await cached.discoverTrending();
+    await cached.discoverMovies();
+    vi.advanceTimersByTime(60_000);
+    await cached.discoverTrending();
+    await cached.discoverMovies();
+    expect(seerr.discoverTrending).toHaveBeenCalledTimes(2);
+    expect(seerr.discoverMovies).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates only the lists that contain the title", async () => {
+    const { seerr, cache, cached } = setup({ 1: IDLE, 2: IDLE });
+    const loadAll = async () => {
+      await cached.discoverTrending();
+      await cached.discoverMovies();
+      await cached.getSimilar("movie", 9);
+    };
+    await loadAll();
+    invalidateSeerrTitle(cache, 1);
+    await loadAll();
+    expect(seerr.discoverTrending).toHaveBeenCalledTimes(2);
+    expect(seerr.getSimilar).toHaveBeenCalledTimes(2);
+    expect(seerr.discoverMovies).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a title cached as idle once the request list shows it in flight", async () => {
+    const states = { 1: IDLE, 2: IDLE };
+    const { seerr, cached } = setup(states);
+    await cached.getDetails("movie", 1);
+    await cached.getDetails("movie", 2);
+    states[1] = PENDING;
+    await cached.listRequests({ asUser: 1 });
+    expect((await cached.getDetails("movie", 1))!.availability[0]).toMatchObject(PENDING);
+    await cached.getDetails("movie", 2);
+    expect(seerr.getDetails).toHaveBeenCalledTimes(3);
   });
 });

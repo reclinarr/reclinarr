@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import {
+  Alert,
   Animated,
   Platform,
   Pressable,
@@ -23,7 +24,7 @@ import {
 } from "@reclinarr/client";
 import { Artwork } from "./Artwork.js";
 import { isTvFocused, useTvFocusAllowed } from "./focus.js";
-import { ChevronDownIcon, DownloadIcon, PlayIcon } from "./icons.js";
+import { ChevronDownIcon, CloseIcon, DownloadIcon, PlayIcon } from "./icons.js";
 import type { NativeLayout } from "./layout.js";
 import { AccentFill } from "./AccentFill.js";
 import { colors } from "./theme.js";
@@ -114,6 +115,8 @@ export type PosterCardProps = {
   variant?: "caption" | "hover" | "focus";
   /** 1–10 rank badge for Top 10 rails. */
   rank?: number;
+  /** Netflix-style remove from Continue Watching. */
+  onRemoveFromContinueWatching?: () => void;
 };
 
 export function PosterCard({
@@ -132,7 +135,23 @@ export function PosterCard({
   borderRadius = 6,
   variant = "caption",
   rank,
+  onRemoveFromContinueWatching,
 }: PosterCardProps) {
+  function confirmRemoveFromContinueWatching() {
+    if (!onRemoveFromContinueWatching) return;
+    if (Platform.OS === "web") {
+      onRemoveFromContinueWatching();
+      return;
+    }
+    Alert.alert("Remove from Continue Watching?", media.metadata.title, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => onRemoveFromContinueWatching(),
+      },
+    ]);
+  }
   const focusAllowed = useTvFocusAllowed();
   const preferFocus = focusAllowed ? hasTVPreferredFocus : undefined;
   const backdrop = media.metadata.backdropUrl;
@@ -295,8 +314,11 @@ export function PosterCard({
     }).start();
   }, [focused, focusStage, focusScale]);
 
-  const a11yLabel =
+  const titleLabel =
     rank != null ? `${rank}. ${media.metadata.title}` : media.metadata.title;
+  const a11yLabel = onRemoveFromContinueWatching
+    ? `${titleLabel}. Long press to remove from Continue Watching`
+    : titleLabel;
 
   if (focusStage) {
     return (
@@ -493,6 +515,17 @@ export function PosterCard({
                       <Text style={styles.listMark}>{onListQuery.data?.onList ? "✓" : "+"}</Text>
                     </Pressable>
                   ) : null}
+                  {onRemoveFromContinueWatching ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      hitSlop={6}
+                      onPress={confirmRemoveFromContinueWatching}
+                      style={styles.infoCircle}
+                      accessibilityLabel={`Remove ${media.metadata.title} from Continue Watching`}
+                    >
+                      <CloseIcon color="#fff" size={14} />
+                    </Pressable>
+                  ) : null}
                   <View style={{ flex: 1 }} />
                   <Pressable
                     accessibilityRole="button"
@@ -537,6 +570,8 @@ export function PosterCard({
         accessibilityRole="button"
         accessibilityLabel={a11yLabel}
         onPress={onPress}
+        onLongPress={onRemoveFromContinueWatching ? confirmRemoveFromContinueWatching : undefined}
+        delayLongPress={450}
         focusable={focusAllowed}
         hasTVPreferredFocus={preferFocus}
         onFocus={() => {
@@ -565,6 +600,11 @@ export function PosterCard({
           return (
             <>
               {renderArt(w, h, false)}
+              {on && onRemoveFromContinueWatching ? (
+                <View style={styles.focusRemoveHint} pointerEvents="none">
+                  <CloseIcon color="#fff" size={12} />
+                </View>
+              ) : null}
               {on ? (
                 <View style={[styles.focusRing, { width: w, height: h, borderRadius: radius }]} />
               ) : null}
@@ -616,6 +656,20 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     borderColor: colors.text,
     pointerEvents: "none",
+  },
+  focusRemoveHint: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
   },
   focusTitle: {
     position: "absolute",

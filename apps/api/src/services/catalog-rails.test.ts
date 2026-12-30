@@ -80,7 +80,7 @@ describe("buildTop10Rails", () => {
       dispatcharr: {},
     } as unknown as AppContext;
 
-    const rails = await buildTop10Rails(ctx);
+    const rails = await buildTop10Rails(ctx, Promise.resolve(new Set<string>()));
     expect(rails.map((r) => r.id)).toEqual(["top10-movies", "top10-series"]);
     expect(rails[0]?.title).toBe("Top 10 Movies Today");
     expect(rails[1]?.title).toBe("Top 10 Series Today");
@@ -111,7 +111,7 @@ describe("buildTop10Rails", () => {
       dispatcharr: {},
     } as unknown as AppContext;
 
-    const rails = await buildTop10Rails(ctx);
+    const rails = await buildTop10Rails(ctx, Promise.resolve(new Set<string>()));
     expect(rails).toHaveLength(1);
     expect(rails[0]?.id).toBe("top10-movies");
     expect(rails[0]?.items).toHaveLength(10);

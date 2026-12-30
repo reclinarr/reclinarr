@@ -11,24 +11,12 @@ export interface CatalogRail {
 
 export { MOVIE_GENRE_RAILS, TV_GENRE_RAILS };
 
-export function libraryKeysFromItems(items: Media[]): Set<string> {
-  const keys = new Set<string>();
-  for (const item of items) {
-    const tmdbId = item.identity.tmdbId;
-    const mediaType = item.identity.mediaType;
-    if (tmdbId && (mediaType === "movie" || mediaType === "tv")) {
-      keys.add(`${mediaType}:${tmdbId}`);
-    }
-  }
-  return keys;
-}
-
 export function enrichAndFilterRail(
   ctx: AppContext,
   id: string,
   title: string,
   items: Media[],
-  libraryKeys?: Set<string>,
+  libraryKeys: Set<string>,
 ): CatalogRail | null {
   if (!items.length) return null;
   const enriched = enrichDiscoveryRow(ctx, items, { libraryKeys });
@@ -64,17 +52,22 @@ export function takeRankedTop10(primary: Media[], fallback: Media[] = []): Media
  * Netflix-style ranked Home rails — separate Movies and Series Top 10 from
  * Seerr trending (popular as fill when trending is short).
  */
-export async function buildTop10Rails(ctx: AppContext): Promise<CatalogRail[]> {
-  const [trendingMovies, trendingSeries, popularMovies, popularSeries] = await Promise.all([
-    ctx.seerr.discoverTrending({ page: 1, mediaType: "movie" }).catch(() => [] as Media[]),
-    ctx.seerr.discoverTrending({ page: 1, mediaType: "tv" }).catch(() => [] as Media[]),
-    ctx.seerr.discoverMovies
-      ? ctx.seerr.discoverMovies({ page: 1 }).catch(() => [] as Media[])
-      : Promise.resolve([] as Media[]),
-    ctx.seerr.discoverTv
-      ? ctx.seerr.discoverTv({ page: 1 }).catch(() => [] as Media[])
-      : Promise.resolve([] as Media[]),
-  ]);
+export async function buildTop10Rails(
+  ctx: AppContext,
+  libraryKeysLoad: Promise<Set<string>>,
+): Promise<CatalogRail[]> {
+  const [libraryKeys, trendingMovies, trendingSeries, popularMovies, popularSeries] =
+    await Promise.all([
+      libraryKeysLoad,
+      ctx.seerr.discoverTrending({ page: 1, mediaType: "movie" }).catch(() => [] as Media[]),
+      ctx.seerr.discoverTrending({ page: 1, mediaType: "tv" }).catch(() => [] as Media[]),
+      ctx.seerr.discoverMovies
+        ? ctx.seerr.discoverMovies({ page: 1 }).catch(() => [] as Media[])
+        : Promise.resolve([] as Media[]),
+      ctx.seerr.discoverTv
+        ? ctx.seerr.discoverTv({ page: 1 }).catch(() => [] as Media[])
+        : Promise.resolve([] as Media[]),
+    ]);
 
   const specs: Array<{ id: string; title: string; items: Media[] }> = [
     {
@@ -90,14 +83,20 @@ export async function buildTop10Rails(ctx: AppContext): Promise<CatalogRail[]> {
   ];
 
   return specs
-    .map((spec) => enrichAndFilterRail(ctx, spec.id, spec.title, spec.items.slice(0, TOP10_MAX)))
+    .map((spec) =>
+      enrichAndFilterRail(ctx, spec.id, spec.title, spec.items.slice(0, TOP10_MAX), libraryKeys),
+    )
     .filter((r): r is CatalogRail => r != null && r.items.length >= TOP10_MIN)
     .map((r) => ({ ...r, items: r.items.slice(0, TOP10_MAX) }));
 }
 
 /** Discovery rails for Home (after personal rows). */
-export async function buildHomeDiscoveryRails(ctx: AppContext): Promise<CatalogRail[]> {
-  const [trending, popularMovies, popularSeries] = await Promise.all([
+export async function buildHomeDiscoveryRails(
+  ctx: AppContext,
+  libraryKeysLoad: Promise<Set<string>>,
+): Promise<CatalogRail[]> {
+  const [libraryKeys, trending, popularMovies, popularSeries] = await Promise.all([
+    libraryKeysLoad,
     ctx.seerr.discoverTrending({ page: 1 }).catch(() => [] as Media[]),
     ctx.seerr.discoverMovies
       ? ctx.seerr.discoverMovies({ page: 1 }).catch(() => [] as Media[])
@@ -108,9 +107,9 @@ export async function buildHomeDiscoveryRails(ctx: AppContext): Promise<CatalogR
   ]);
 
   return [
-    enrichAndFilterRail(ctx, "trending", "Trending", trending),
-    enrichAndFilterRail(ctx, "popular-movies", "Popular Movies", popularMovies),
-    enrichAndFilterRail(ctx, "popular-series", "Popular Series", popularSeries),
+    enrichAndFilterRail(ctx, "trending", "Trending", trending, libraryKeys),
+    enrichAndFilterRail(ctx, "popular-movies", "Popular Movies", popularMovies, libraryKeys),
+    enrichAndFilterRail(ctx, "popular-series", "Popular Series", popularSeries, libraryKeys),
   ].filter((r): r is CatalogRail => r != null);
 }
 
