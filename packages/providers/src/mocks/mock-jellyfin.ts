@@ -167,6 +167,14 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
     return { items: items.slice(start, start + limit), total: items.length };
   }
 
+  async listLibraryTitles(_ctx: UserContext) {
+    return library.flatMap(({ identity: { mediaType, tmdbId } }) => {
+      if (tmdbId == null || mediaType === "other") return [];
+      // Mock episodes carry their series' TMDb id.
+      return [{ mediaType: mediaType === "movie" ? ("movie" as const) : ("tv" as const), tmdbId }];
+    });
+  }
+
   async getByJellyfinItemId(_ctx: UserContext, itemId: string): Promise<Media | null> {
     return library.find((m) => m.identity.jellyfinItemId === itemId) ?? null;
   }
@@ -277,6 +285,10 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
 
   async reportProgress(): Promise<void> {
     // no-op
+  }
+
+  async hideFromContinueWatching(): Promise<boolean> {
+    return true;
   }
 
   async refreshLibrary(): Promise<void> {

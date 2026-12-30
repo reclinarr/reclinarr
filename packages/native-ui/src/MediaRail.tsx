@@ -26,6 +26,7 @@ export function MediaRail({
   ranked = false,
   onOpen,
   onPlay,
+  onRemoveFromContinueWatching,
   onFocusCard,
   preferFirst = false,
   preferIndex,
@@ -43,6 +44,8 @@ export function MediaRail({
   ranked?: boolean;
   onOpen: (media: Media, index: number) => void;
   onPlay?: (media: Media, index: number) => void;
+  /** Continue Watching hygiene — hide without wiping progress. */
+  onRemoveFromContinueWatching?: (media: Media, index: number) => void;
   onFocusCard?: () => void;
   preferFirst?: boolean;
   /** TV: card that should take D-pad focus on mount (rail starts scrolled to it). */
@@ -66,7 +69,8 @@ export function MediaRail({
       visibleRange.current = { first: Math.min(...indices), last: Math.max(...indices) };
     }
   }).current;
-  const stride = layout.cardWidth + layout.cardGap;
+  const rankPad = ranked ? 18 : 0;
+  const stride = layout.cardWidth + layout.cardGap + rankPad;
   const preferred = preferIndex ?? (preferFirst ? 0 : undefined);
   const [initialIndex] = useState(preferred);
   const initialFocus = usePreferredFocusOnce(preferred != null);
@@ -161,6 +165,11 @@ export function MediaRail({
                         ? () => onPlay(item, index)
                         : undefined
                     }
+                    onRemoveFromContinueWatching={
+                      onRemoveFromContinueWatching
+                        ? () => onRemoveFromContinueWatching(item, index)
+                        : undefined
+                    }
                   />
                 );
               })
@@ -199,6 +208,7 @@ export function MediaRail({
               variant={focusRails ? "focus" : "caption"}
               showFocusRing={showFocusRing}
               borderRadius={focusRails ? 8 : showFocusRing ? 4 : 6}
+              rank={ranked ? index + 1 : undefined}
               hasTVPreferredFocus={preferred === index ? initialFocus.prefer : undefined}
               focusRef={preferred === index ? initialFocus.ref : undefined}
               onBlurCard={preferred === index ? initialFocus.onBlur : undefined}
@@ -219,6 +229,11 @@ export function MediaRail({
               onPlay={
                 onPlay && canPlayMedia(item) && item.identity.mediaType !== "tv"
                   ? () => onPlay(item, index)
+                  : undefined
+              }
+              onRemoveFromContinueWatching={
+                onRemoveFromContinueWatching
+                  ? () => onRemoveFromContinueWatching(item, index)
                   : undefined
               }
             />
