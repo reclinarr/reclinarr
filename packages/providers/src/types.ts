@@ -30,6 +30,10 @@ export interface LibraryProvider extends MediaProvider {
   ): Promise<Media | null>;
   /** Episode rows for a Jellyfin series item id (SxxExx). */
   listEpisodesForSeries?(userContext: UserContext, seriesItemId: string): Promise<Media[]>;
+  /** TMDb identity of every playable movie and series the user can see. */
+  listLibraryTitles(
+    userContext: UserContext,
+  ): Promise<Array<{ mediaType: "movie" | "tv"; tmdbId: number }>>;
   /** Browse library movies/series (paginated). */
   listLibrary?(
     userContext: UserContext,

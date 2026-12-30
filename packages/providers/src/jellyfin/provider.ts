@@ -313,6 +313,29 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
     };
   }
 
+  async listLibraryTitles(
+    userContext: UserContext,
+  ): Promise<Array<{ mediaType: "movie" | "tv"; tmdbId: number }>> {
+    const { data } = await this.httpFor(userContext).request("GET", "/Items", {
+      query: {
+        Recursive: true,
+        userId: userContext.jellyfinUserId,
+        IncludeItemTypes: "Movie,Series",
+        // Whole library in one call, so ask only for what identifies a playable title.
+        Fields: "ProviderIds,Path",
+        EnableImages: false,
+        EnableUserData: false,
+        EnableTotalRecordCount: false,
+      },
+      schema: JellyfinItemsResponseSchema,
+    });
+    return (data.Items ?? []).flatMap((item) => {
+      const tmdbId = extractTmdbId(item);
+      if (tmdbId === undefined || !hasPlayableMedia(item)) return [];
+      return [{ mediaType: item.Type === "Series" ? ("tv" as const) : ("movie" as const), tmdbId }];
+    });
+  }
+
   async listEpisodesForSeries(userContext: UserContext, seriesItemId: string): Promise<Media[]> {
     if (!seriesItemId) return [];
     const { data } = await this.httpFor(userContext).request(
