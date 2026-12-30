@@ -47,6 +47,7 @@ export {
   libraryItems,
   listRequests,
   resolvePlayback,
+  resolveOfflineDownload,
   measurePlaybackBitrate,
   resolvePlaybackForPlay,
   listPlaybackSubtitles,
@@ -126,6 +127,12 @@ export {
   saveIptvEnabled,
   subscribeIptvEnabled,
 } from "./iptv-pref.js";
+export {
+  getOfflineDownloadsEnabled,
+  loadOfflineDownloadsEnabled,
+  saveOfflineDownloadsEnabled,
+  subscribeOfflineDownloadsEnabled,
+} from "./offline-pref.js";
 export type {
   AdminServicesResponse,
   ServiceEdit,
@@ -143,6 +150,7 @@ export {
   AUDIO_LANG_PREF_KEY,
   QUALITY_PREF_KEY,
   IPTV_ENABLED_KEY,
+  OFFLINE_DOWNLOADS_ENABLED_KEY,
   BW_PROBE_CACHE_KEY,
 } from "./storage.js";
 export type { KeyValueStorage } from "./storage.js";

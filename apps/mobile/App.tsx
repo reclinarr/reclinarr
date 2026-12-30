@@ -27,6 +27,7 @@ import { SearchScreen } from "./src/screens/SearchScreen";
 import { DetailsScreen } from "./src/screens/DetailsScreen";
 import { LiveScreen } from "./src/screens/LiveScreen";
 import { DownloadsScreen } from "./src/screens/DownloadsScreen";
+import { OfflineDownloadsScreen } from "./src/screens/OfflineDownloadsScreen";
 import { MyListScreen } from "./src/screens/MyListScreen";
 import { RequestsScreen } from "./src/screens/RequestsScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
@@ -133,6 +134,7 @@ const Series = withUser((p) => <CatalogScreen {...p} mediaType="tv" title="Serie
 const Search = withUser(SearchScreen);
 const Live = withUser(LiveScreen);
 const Downloads = withUser(DownloadsScreen);
+const OfflineDownloads = withUser((_p) => <OfflineDownloadsScreen />);
 const MyList = withUser(MyListScreen);
 const Requests = withUser(RequestsScreen);
 const Details = withUser((_p) => <DetailsScreen />);
@@ -241,6 +243,7 @@ export function App() {
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Details" component={Details} />
             <Stack.Screen name="Downloads" component={Downloads} />
+            <Stack.Screen name="OfflineDownloads" component={OfflineDownloads} />
             <Stack.Screen name="MyList" component={MyList} />
             <Stack.Screen name="Requests" component={Requests} />
             <Stack.Screen name="Profile" component={ProfileScreen} />

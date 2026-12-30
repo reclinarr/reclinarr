@@ -4,6 +4,7 @@ import { useNavigation } from "@react-navigation/native";
 import { logout, me } from "@reclinarr/client";
 import { Button } from "../components/Button";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { OfflineDownloadsSettings } from "../offline/OfflineDownloadsSettings";
 import { clearSession } from "../session";
 import { colors } from "../theme";
 import type { Nav } from "../nav";
@@ -40,16 +41,25 @@ export function ProfileScreen() {
       <ScreenHeader title="Profile" showBack />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
         <Text style={styles.name}>{username || "Signed in"}</Text>
-        <Text style={styles.copy}>My List, cache, requests, playback languages, and Live TV.</Text>
+        <Text style={styles.copy}>
+          Offline downloads, My List, cache, requests, playback languages, and Live TV.
+        </Text>
 
         <PlaybackLanguageSettings />
         <PlaybackQualitySettings />
         <IptvSettings />
+        <OfflineDownloadsSettings />
         {session.data?.user.id ? <AnalyticsConsentSettings userId={session.data.user.id} /> : null}
         <Button label="My List" variant="ghost" onPress={() => navigation.navigate("MyList")} />
         <View style={{ height: 10 }} />
         {session.data?.user.demo ? null : (
           <>
+            <Button
+              label="Downloads"
+              variant="ghost"
+              onPress={() => navigation.navigate("OfflineDownloads")}
+            />
+            <View style={{ height: 10 }} />
             <Button label="Cache" variant="ghost" onPress={() => navigation.navigate("Downloads")} />
             <View style={{ height: 10 }} />
             <Button label="Requests" variant="ghost" onPress={() => navigation.navigate("Requests")} />

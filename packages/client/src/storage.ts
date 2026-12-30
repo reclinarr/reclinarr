@@ -11,6 +11,8 @@ export const AUDIO_LANG_PREF_KEY = "reclinarr_audio_lang_pref";
 export const QUALITY_PREF_KEY = "reclinarr_video_quality_pref";
 /** `"1"` / `"0"` — Live TV / IPTV chrome and routes. Missing key means enabled. */
 export const IPTV_ENABLED_KEY = "reclinarr_iptv_enabled";
+/** `"1"` / `"0"` — mobile offline downloads of Jellyfin library titles. Default off. */
+export const OFFLINE_DOWNLOADS_ENABLED_KEY = "reclinarr_offline_downloads_enabled";
 export const BW_PROBE_CACHE_KEY = "reclinarr.bwProbe";
 
 export async function readStorage(storage: KeyValueStorage | undefined, key: string): Promise<string | null> {

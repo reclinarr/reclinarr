@@ -101,6 +101,11 @@ describe("playbackMediaUrl session binding", () => {
     expect(playbackMediaUrl("https://other.example/api/playback/x", origin, "sid")).toBe("https://other.example/api/playback/x");
     expect(playbackMediaUrl("https://image.tmdb.org/t/p/w500/a.jpg", origin, "sid")).toBe("https://image.tmdb.org/t/p/w500/a.jpg");
   });
+
+  it("leaves local offline file URIs unchanged", () => {
+    const file = "file:///data/user/0/app/files/offline/movie.mp4";
+    expect(playbackMediaUrl(file, "https://media.example", "sid")).toBe(file);
+  });
 });
 
 describe("audioStreamIndexFromSource", () => {
