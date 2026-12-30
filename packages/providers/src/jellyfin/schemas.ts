@@ -72,11 +72,37 @@ export const JellyfinItemSchema = z
       .nullable(),
     ImageTags: z.record(z.string(), z.string()).optional().nullable(),
     BackdropImageTags: z.array(z.string()).optional().nullable(),
+    Chapters: z
+      .array(
+        z
+          .object({
+            StartPositionTicks: z.number().optional().nullable(),
+            Name: z.string().optional().nullable(),
+            MarkerType: z.string().optional().nullable(),
+          })
+          .passthrough(),
+      )
+      .optional()
+      .nullable(),
     UserData: JellyfinUserDataSchema,
   })
   .passthrough();
 
 export type JellyfinItem = z.infer<typeof JellyfinItemSchema>;
+
+export const JellyfinMediaSegmentSchema = z
+  .object({
+    Type: z.string().optional().nullable(),
+    StartTicks: z.number().optional().nullable(),
+    EndTicks: z.number().optional().nullable(),
+  })
+  .passthrough();
+
+export const JellyfinMediaSegmentsResponseSchema = z
+  .object({
+    Items: z.array(JellyfinMediaSegmentSchema).default([]),
+  })
+  .passthrough();
 
 export const JellyfinItemsResponseSchema = z
   .object({

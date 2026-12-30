@@ -75,6 +75,36 @@ export function DownloadIcon({ color, size = 14 }: { color: string; size?: numbe
   );
 }
 
+/** Close / remove mark for Continue Watching hygiene. */
+export function CloseIcon({ color, size = 14 }: { color: string; size?: number }) {
+  const stroke = Math.max(2, Math.round(size * 0.14));
+  const arm = size * 0.62;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{
+          position: "absolute",
+          width: arm,
+          height: stroke,
+          backgroundColor: color,
+          borderRadius: stroke,
+          transform: [{ rotate: "45deg" }],
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          width: arm,
+          height: stroke,
+          backgroundColor: color,
+          borderRadius: stroke,
+          transform: [{ rotate: "-45deg" }],
+        }}
+      />
+    </View>
+  );
+}
+
 /** Checkmark — watched marker. */
 export function CheckIcon({ color, size = 14 }: { color: string; size?: number }) {
   const stroke = Math.max(2, Math.round(size * 0.14));

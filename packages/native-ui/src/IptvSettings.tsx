@@ -21,12 +21,12 @@ export function useIptvEnabled(): boolean {
     void loadIptvEnabled(storage).then((value) => {
       if (!cancelled) setEnabled(value);
     });
-    const unsub = subscribeIptvEnabled(() => {
+    const unsubscribe = subscribeIptvEnabled(() => {
       setEnabled(getIptvEnabled());
     });
     return () => {
       cancelled = true;
-      unsub();
+      unsubscribe();
     };
   }, []);
 

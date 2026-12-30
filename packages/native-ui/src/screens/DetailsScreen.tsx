@@ -44,7 +44,7 @@ import { Artwork } from "../Artwork.js";
 import { Button, PillButton } from "../Button.js";
 import { isTvFocused, usePreferredFocusOnce } from "../focus.js";
 import { HScroll } from "../HScroll.js";
-import { useIsDemoUser, useMediaRequest } from "../hooks/useMediaRequest.js";
+import { invalidateRequestLists, useIsDemoUser, useMediaRequest } from "../hooks/useMediaRequest.js";
 import { acquisitionProgressPercent, matchAcquisition, useTitleDownload } from "../hooks/useTitleDownload.js";
 import { useIptvEnabled } from "../IptvSettings.js";
 import { CheckIcon, DownloadIcon, PlayIcon } from "../icons.js";
@@ -945,7 +945,7 @@ export function DetailsScreen({
       void qc.invalidateQueries({ queryKey: ["media", "tv", seriesTmdbId, "episodes"] });
       void qc.invalidateQueries({ queryKey });
       void qc.invalidateQueries({ queryKey: ["acquisitions"] });
-      void qc.invalidateQueries({ queryKey: ["requests"] });
+      invalidateRequestLists(qc);
       void qc.invalidateQueries({ queryKey: ["media", "availability", availabilityType, availabilityTmdbId] });
     },
   });
@@ -985,7 +985,7 @@ export function DetailsScreen({
         queryKey: ["media", "availability", availabilityType, availabilityTmdbId],
       });
       void qc.invalidateQueries({ queryKey: ["acquisitions"] });
-      void qc.invalidateQueries({ queryKey: ["requests"] });
+      invalidateRequestLists(qc);
     },
   });
 
