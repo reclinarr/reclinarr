@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Nav } from "../nav";
-import { AccentFill, BrandLogo } from "@reclinarr/native-ui";
+import { AccentFill, BrandLogo, NotificationsBell } from "@reclinarr/native-ui";
 import { colors } from "../theme";
 
 export function ScreenHeader({
@@ -32,6 +32,15 @@ export function ScreenHeader({
         <BrandLogo size={26} />
       )}
       {title ? <Text style={styles.title}>{title}</Text> : <View style={styles.flex} />}
+      {username != null && !showBack ? (
+        <NotificationsBell
+          nav={{
+            openDetails: ({ type, tmdbId }) => {
+              navigation.navigate("Details", { type, tmdbId });
+            },
+          }}
+        />
+      ) : null}
       {username != null ? (
         <Pressable
           accessibilityRole="button"

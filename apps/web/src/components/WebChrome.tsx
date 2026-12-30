@@ -9,6 +9,7 @@ import {
   Artwork,
   BrandLogo,
   colors,
+  NotificationsBell,
   openMedia,
   useIptvEnabled,
   useIsDemoUser,
@@ -267,6 +268,15 @@ export function WebChrome({
               </>
             ) : null}
           </View>
+          {demo ? null : (
+            <NotificationsBell
+              nav={{
+                openDetails: ({ type, tmdbId }) => {
+                  navigation.navigate("Details", { type, tmdbId });
+                },
+              }}
+            />
+          )}
           <View>
             <Pressable
               accessibilityRole="button"

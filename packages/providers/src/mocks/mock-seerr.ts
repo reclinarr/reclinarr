@@ -35,6 +35,31 @@ function catalogEntry(mediaType: "movie" | "tv", tmdbId: number, title: string, 
   };
 }
 
+/** Future theatrical date — Coming Soon / Remind Me demos. */
+const upcomingMovie: Media = {
+  identity: { tmdbId: 424694, mediaType: "movie" },
+  metadata: {
+    title: "Upcoming Mock",
+    year: 2099,
+    overview: "A title that has not released yet.",
+    releaseDate: "2099-06-15",
+  },
+  availability: [{ provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" }],
+  preferredAction: "REQUEST",
+};
+
+const upcomingSeries: Media = {
+  identity: { tmdbId: 999001, mediaType: "tv" },
+  metadata: {
+    title: "Upcoming Series Mock",
+    year: 2099,
+    overview: "A series that has not aired yet.",
+    airDate: "2099-09-01",
+  },
+  availability: [{ provider: "seerr", requestable: true, mediaStatus: "UNKNOWN" }],
+  preferredAction: "REQUEST",
+};
+
 /** Enough titles for Netflix-style Top 10 rails in mock mode. */
 const mockMovies: Media[] = [
   popularMovie,
@@ -146,10 +171,20 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
     return mockSeries.map((m) => this.withRequestState(m));
   }
 
+  async discoverUpcomingMovies(opts?: { page?: number }): Promise<Media[]> {
+    void opts;
+    return [this.withRequestState(upcomingMovie)];
+  }
+
+  async discoverUpcomingTv(opts?: { page?: number }): Promise<Media[]> {
+    void opts;
+    return [this.withRequestState(upcomingSeries)];
+  }
+
   async search(query: string): Promise<Media[]> {
     if (!query.trim()) return [];
     const q = query.toLowerCase();
-    return [...mockMovies, ...mockSeries]
+    return [...mockMovies, ...mockSeries, upcomingMovie, upcomingSeries]
       .map((m) => this.withRequestState(m))
       .filter((m) => m.metadata.title.toLowerCase().includes(q) || q.length < 2);
   }
@@ -174,7 +209,7 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }
 
   async getDetails(mediaType: "movie" | "tv", tmdbId: number): Promise<Media | null> {
-    const all = [...mockMovies, ...mockSeries].map(withAction);
+    const all = [...mockMovies, ...mockSeries, upcomingMovie, upcomingSeries].map(withAction);
     const found = all.find(
       (m) => m.identity.tmdbId === tmdbId && m.identity.mediaType === mediaType,
     );
@@ -228,8 +263,8 @@ export class MockSeerrProvider implements DiscoveryProvider, RequestProvider {
   }): Promise<{ items: MediaRequestSummary[]; total: number }> {
     const items: MediaRequestSummary[] = [...this.requested.entries()].map(([key, state], i) => {
       const [mediaType, tmdbId] = key.split(":");
-      const media = [...mockMovies, ...mockSeries].find(
-        (m) => String(m.identity.tmdbId) === tmdbId,
+      const media = [...mockMovies, ...mockSeries, upcomingMovie, upcomingSeries].find(
+        (m) => String(m.identity.tmdbId) === tmdbId && m.identity.mediaType === mediaType,
       );
       const seerr = mockSeerrAvailability(state);
       const downloadPercent = seerr.downloadProgress

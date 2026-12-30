@@ -1,7 +1,14 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { resolvePreferredAction, type Media } from "@reclinarr/shared";
-import { me, mediaByTmdb, primaryAction, requestMedia } from "@reclinarr/client";
+import {
+  isUpcomingMedia,
+  me,
+  mediaByTmdb,
+  primaryAction,
+  requestMedia,
+  toggleReminder,
+} from "@reclinarr/client";
 
 const DOWNLOAD_POLL_MS = 4_000;
 const APPROVAL_POLL_MS = 5_000;
@@ -75,11 +82,19 @@ export function useMediaRequest(media: Media | null | undefined) {
   });
 
   const submit = useMutation({
-    mutationFn: () => requestMedia(media!.identity),
+    mutationFn: async () => {
+      if (!media || !target) throw new Error("Nothing to request");
+      if (isUpcomingMedia(media)) {
+        return toggleReminder(target.type, target.tmdbId);
+      }
+      return requestMedia(media.identity);
+    },
     onSuccess: () => {
       setTracking(true);
       if (target) void qc.invalidateQueries({ queryKey: ["media", target.type, target.tmdbId] });
       invalidateRequestLists(qc);
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
+      void qc.invalidateQueries({ queryKey: ["reminders"] });
     },
   });
 
@@ -89,7 +104,11 @@ export function useMediaRequest(media: Media | null | undefined) {
   );
   const resolved = effective
     ? submit.isPending
-      ? { ...primaryAction(effective), kind: "requested" as const, label: "Requesting…" }
+      ? {
+          ...primaryAction(effective),
+          kind: "requested" as const,
+          label: isUpcomingMedia(effective) ? "Reminding…" : "Requesting…",
+        }
       : primaryAction(effective)
     : null;
   const action =

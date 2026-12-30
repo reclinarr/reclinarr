@@ -56,6 +56,7 @@ export {
 export { Focusable } from "./Focusable.js";
 export { AnalyticsConsentGate, AnalyticsConsentSettings } from "./AnalyticsConsent.js";
 export { PlaybackLanguageSettings } from "./PlaybackLanguageSettings.js";
+export { NotificationsBell, type NotificationNav } from "./NotificationsBell.js";
 export { PlaybackQualitySettings } from "./PlaybackQualitySettings.js";
 export { IptvSettings, useIptvEnabled } from "./IptvSettings.js";
 export { usePlayMedia } from "./hooks/usePlayMedia.js";

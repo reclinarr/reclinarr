@@ -133,6 +133,8 @@ interface CacheableSeerr {
   discoverTrending(opts?: { page?: number; mediaType?: "movie" | "tv" }): Promise<Media[]>;
   discoverMovies?(opts?: { page?: number; genreId?: number }): Promise<Media[]>;
   discoverTv?(opts?: { page?: number; genreId?: number }): Promise<Media[]>;
+  discoverUpcomingMovies?(opts?: { page?: number }): Promise<Media[]>;
+  discoverUpcomingTv?(opts?: { page?: number }): Promise<Media[]>;
   getSimilar?(mediaType: "movie" | "tv", tmdbId: number): Promise<Media[]>;
   getDetails?(mediaType: "movie" | "tv", tmdbId: number): Promise<Media | null>;
   listTvEpisodes(tmdbId: number): Promise<Media[]>;
@@ -174,6 +176,12 @@ export function withSeerrCache<T extends CacheableSeerr>(seerr: T, cache: Memory
     cached.discoverMovies = wrap("movies", discoveryTtl, seerr.discoverMovies);
   }
   if (seerr.discoverTv) cached.discoverTv = wrap("tv", discoveryTtl, seerr.discoverTv);
+  if (seerr.discoverUpcomingMovies) {
+    cached.discoverUpcomingMovies = wrap("upcoming-movies", discoveryTtl, seerr.discoverUpcomingMovies);
+  }
+  if (seerr.discoverUpcomingTv) {
+    cached.discoverUpcomingTv = wrap("upcoming-tv", discoveryTtl, seerr.discoverUpcomingTv);
+  }
   if (seerr.getSimilar) cached.getSimilar = wrap("similar", similarTtl, seerr.getSimilar);
   if (seerr.getDetails) cached.getDetails = wrap("details", detailsTtl, seerr.getDetails);
   cached.listTvEpisodes = wrap("episodes", episodesTtl, seerr.listTvEpisodes);
