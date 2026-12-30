@@ -40,11 +40,14 @@ export function ProfileScreen() {
       <ScreenHeader title="Profile" showBack />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
         <Text style={styles.name}>{username || "Signed in"}</Text>
-        <Text style={styles.copy}>Cache, requests, playback languages, and Live TV.</Text>
+        <Text style={styles.copy}>My List, cache, requests, playback languages, and Live TV.</Text>
+
         <PlaybackLanguageSettings />
         <PlaybackQualitySettings />
         <IptvSettings />
         {session.data?.user.id ? <AnalyticsConsentSettings userId={session.data.user.id} /> : null}
+        <Button label="My List" variant="ghost" onPress={() => navigation.navigate("MyList")} />
+        <View style={{ height: 10 }} />
         {session.data?.user.demo ? null : (
           <>
             <Button label="Cache" variant="ghost" onPress={() => navigation.navigate("Downloads")} />

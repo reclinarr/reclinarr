@@ -21,6 +21,7 @@ import { logout } from "@reclinarr/client";
 import {
   AccentFill,
   BrandLogo,
+  NotificationsBell,
   Shade,
   TvFocusLockProvider,
   TvInitialFocusSuppressProvider,
@@ -472,6 +473,16 @@ function TopNav({
               <Text style={[styles.icon, isTvFocused(state) && styles.iconTextFocused]}>⌕</Text>
             )}
           </Pressable>
+          {demo ? null : (
+            <NotificationsBell
+              focusMode="tv"
+              nav={{
+                openDetails: ({ type, tmdbId }) => {
+                  navigation.navigate("Details", { type, tmdbId });
+                },
+              }}
+            />
+          )}
           <View>
             <Pressable
               accessibilityRole="button"
@@ -487,10 +498,27 @@ function TopNav({
             {menuOpen ? (
               <View style={styles.menu}>
                 <Text style={styles.menuName}>{username || "Profile"}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  hasTVPreferredFocus={canFocus}
+                  style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
+                  focusable={canFocus}
+                  onPress={() => {
+                    closeMenu();
+                    navigation.navigate("MyList");
+                  }}
+                >
+                  {(state) => (
+                    <Text
+                      style={[styles.menuText, isTvFocused(state) && styles.menuTextFocused]}
+                    >
+                      My List
+                    </Text>
+                  )}
+                </Pressable>
                 {demo ? null : (
                   <Pressable
                     accessibilityRole="button"
-                    hasTVPreferredFocus={canFocus}
                     style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
                     focusable={canFocus}
                     onPress={() => {
@@ -509,7 +537,6 @@ function TopNav({
                 )}
                 <Pressable
                   accessibilityRole="button"
-                  hasTVPreferredFocus={canFocus && demo}
                   style={(s) => [styles.menuItem, isTvFocused(s) && styles.menuItemFocused]}
                   focusable={canFocus}
                   onPress={() => {

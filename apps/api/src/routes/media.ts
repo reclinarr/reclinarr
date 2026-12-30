@@ -3,7 +3,9 @@ import { z } from "zod";
 import { isWatchedByAvailability, resolvePreferredAction, type Media } from "@reclinarr/shared";
 import type { AppContext } from "../context.js";
 import { isDemoSession, requireAuth } from "../plugins/auth.js";
+import { libraryKeysFor } from "../services/library-membership.js";
 import {
+  enrichDiscoveryRow,
   resolveMediaAvailabilityByTmdb,
   resolveMediaByTmdb,
 } from "../services/media-enrichment.js";
@@ -83,7 +85,7 @@ export async function registerMediaRoutes(app: FastifyInstance, ctx: AppContext)
 
   // More specific than /api/media/:type/:tmdbId — register first.
   app.get("/api/media/:type/:tmdbId/similar", async (req) => {
-    const { session } = await requireAuth(req);
+    const { session, userContext } = await requireAuth(req);
     if (isDemoSession(ctx, session)) return { items: [] as Media[] };
     const params = z
       .object({
@@ -92,11 +94,11 @@ export async function registerMediaRoutes(app: FastifyInstance, ctx: AppContext)
       })
       .parse(req.params);
     const discovery = ctx.seerr as import("@reclinarr/providers").DiscoveryProvider;
-    const items = discovery.getSimilar
-      ? await discovery.getSimilar(params.type, params.tmdbId).catch(() => [])
-      : [];
-    const { enrichDiscoveryRow } = await import("../services/media-enrichment.js");
-    return { items: enrichDiscoveryRow(ctx, items) };
+    const [items, libraryKeys] = await Promise.all([
+      discovery.getSimilar?.(params.type, params.tmdbId).catch(() => []) ?? [],
+      libraryKeysFor(ctx, userContext),
+    ]);
+    return { items: enrichDiscoveryRow(ctx, items, { libraryKeys }) };
   });
 
   app.get("/api/media/:type/:tmdbId/availability", async (req) => {

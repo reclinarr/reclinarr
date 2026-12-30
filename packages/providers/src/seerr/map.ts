@@ -240,6 +240,12 @@ export function mapSearchResultToMedia(result: SeerrSearchResult): Media | null 
       overview: result.overview ?? undefined,
       posterUrl: tmdbImageUrl(result.posterPath, "w500"),
       backdropUrl: tmdbImageUrl(result.backdropPath, "w1280"),
+      ...(result.mediaType === "movie" && result.releaseDate
+        ? { releaseDate: result.releaseDate }
+        : {}),
+      ...(result.mediaType === "tv" && result.firstAirDate
+        ? { airDate: result.firstAirDate }
+        : {}),
     },
     availability,
     preferredAction: resolvePreferredAction(availability),
@@ -266,6 +272,7 @@ export function mapMovieDetailsToMedia(details: SeerrMovieDetails): Media {
       posterUrl: tmdbImageUrl(details.posterPath, "w500"),
       backdropUrl: tmdbImageUrl(details.backdropPath, "w1280"),
       runtimeMinutes: details.runtime ?? undefined,
+      ...(details.releaseDate ? { releaseDate: details.releaseDate } : {}),
       ...extras,
       ...trailer,
     },
@@ -295,6 +302,7 @@ export function mapTvDetailsToMedia(details: SeerrTvDetails): Media {
       backdropUrl: tmdbImageUrl(details.backdropPath, "w1280"),
       runtimeMinutes: details.episodeRunTime?.find((n) => n > 0),
       seriesStatus: details.status || undefined,
+      ...(details.firstAirDate ? { airDate: details.firstAirDate } : {}),
       ...extras,
       ...trailer,
     },

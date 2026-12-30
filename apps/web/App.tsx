@@ -18,6 +18,7 @@ import {
   LoginScreen,
   ProfilesScreen,
   MoviesScreen,
+  MyListScreen,
   PlayerScreen,
   SettingsScreen,
   RequestsScreen,
@@ -87,6 +88,7 @@ const Series = withUser(SeriesScreen);
 const Search = withUser(SearchScreen);
 const Live = withUser(LiveScreen);
 const Downloads = withUser(DownloadsScreen);
+const MyList = withUser(MyListScreen);
 const Requests = withUser(RequestsScreen);
 const Settings = withUser(SettingsScreen);
 const Details = withUser((_p) => <DetailsScreen />);
@@ -145,6 +147,7 @@ export function App() {
           <Stack.Screen name="Search" component={Search} />
           <Stack.Screen name="Live" component={Live} />
           <Stack.Screen name="Downloads" component={Downloads} />
+          <Stack.Screen name="MyList" component={MyList} />
           <Stack.Screen name="Requests" component={Requests} />
           <Stack.Screen name="Settings" component={Settings} />
           <Stack.Screen

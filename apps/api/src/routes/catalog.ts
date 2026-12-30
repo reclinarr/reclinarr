@@ -5,9 +5,9 @@ import type { AppContext } from "../context.js";
 import { isDemoSession, requireAuth } from "../plugins/auth.js";
 import {
   buildCatalogDiscoveryRails,
-  libraryKeysFromItems,
   type CatalogRail,
 } from "../services/catalog-rails.js";
+import { libraryKeysFor } from "../services/library-membership.js";
 import { applyTmdbArtwork } from "../services/media-enrichment.js";
 
 export async function registerCatalogRoutes(
@@ -35,10 +35,13 @@ export async function registerCatalogRoutes(
       library = await applyTmdbArtwork(ctx, result.items, userContext);
     }
 
-    const libraryKeys = libraryKeysFromItems(library);
     const discovery = isDemoSession(ctx, session)
       ? []
-      : await buildCatalogDiscoveryRails(ctx, params.mediaType, libraryKeys);
+      : await buildCatalogDiscoveryRails(
+          ctx,
+          params.mediaType,
+          await libraryKeysFor(ctx, userContext),
+        );
 
     const rows: CatalogRail[] = [
       ...(library.length
