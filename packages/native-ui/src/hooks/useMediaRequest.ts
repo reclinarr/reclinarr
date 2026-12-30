@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { resolvePreferredAction, type Media } from "@reclinarr/shared";
 import {
   isUpcomingMedia,
@@ -17,6 +17,13 @@ const IMPORT_POLL_MS = 8_000;
 
 function shouldTrackRequest(kind: ReturnType<typeof primaryAction>["kind"], label: string): boolean {
   return kind === "requested" || kind === "downloading" || label === "Almost ready";
+}
+
+/** Refetch every list that shows a request state, after a request was submitted. */
+export function invalidateRequestLists(qc: QueryClient): void {
+  for (const queryKey of [["requests"], ["home"], ["catalog"], ["search"], ["media", "similar"]]) {
+    void qc.invalidateQueries({ queryKey });
+  }
 }
 
 /** Demo accounts (store review) can't request titles or start IPTV downloads; the API refuses both. */
@@ -85,8 +92,7 @@ export function useMediaRequest(media: Media | null | undefined) {
     onSuccess: () => {
       setTracking(true);
       if (target) void qc.invalidateQueries({ queryKey: ["media", target.type, target.tmdbId] });
-      void qc.invalidateQueries({ queryKey: ["requests"] });
-      void qc.invalidateQueries({ queryKey: ["home"] });
+      invalidateRequestLists(qc);
       void qc.invalidateQueries({ queryKey: ["notifications"] });
       void qc.invalidateQueries({ queryKey: ["reminders"] });
     },

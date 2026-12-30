@@ -38,6 +38,36 @@ export function NfAirPlayIcon({ size = 26, color = "#fff" }: IconProps) {
   );
 }
 
+/** Chromecast — TV outline with Cast Wi-Fi arcs. */
+export function NfCastIcon({ size = 26, color = "#fff" }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9A2.5 2.5 0 0 1 18.5 19H14"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M3 19.2v-1.4c2.6 0 4.7 2.1 4.7 4.7H6.2A3.25 3.25 0 0 0 3 19.2z"
+        fill={color}
+      />
+      <Path
+        d="M3 15.6v-1.5c4.5 0 8.1 3.6 8.1 8.1H9.5A6.55 6.55 0 0 0 3 15.6z"
+        stroke={color}
+        strokeWidth={1.6}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M3 12v-1.5c6.5 0 11.7 5.2 11.7 11.7H13.1A10.15 10.15 0 0 0 3 12z"
+        stroke={color}
+        strokeWidth={1.6}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
 /** Netflix top-right report flag. */
 export function NfFlagIcon({ size = 26, color = "#fff" }: IconProps) {
   return (
@@ -204,6 +234,17 @@ export function NfSpeedIcon({ size = 28, color = "#fff" }: IconProps) {
       <Path d="M12 20a8 8 0 1 1 7.2-4.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
       <Path d="M12 12l4.2-3.2" stroke={color} strokeWidth={2} strokeLinecap="round" />
       <Circle cx={12} cy={12} r={1.6} fill={color} />
+    </Svg>
+  );
+}
+
+/** Video quality / resolution bars. */
+export function NfQualityIcon({ size = 28, color = "#fff" }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={4} y={14} width={3.2} height={5} rx={0.8} fill={color} />
+      <Rect x={10.4} y={10} width={3.2} height={9} rx={0.8} fill={color} />
+      <Rect x={16.8} y={5} width={3.2} height={14} rx={0.8} fill={color} />
     </Svg>
   );
 }

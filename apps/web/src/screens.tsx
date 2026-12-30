@@ -5,11 +5,15 @@ import {
   HomeScreen as SharedHome,
   LiveScreen as SharedLive,
   LoginScreen as SharedLogin,
+  MyListScreen as SharedMyList,
   RequestsScreen as SharedRequests,
   SearchScreen as SharedSearch,
   PlayerScreen as SharedPlayer,
   AnalyticsConsentSettings,
+  IptvSettings,
   PlaybackLanguageSettings,
+  PlaybackQualitySettings,
+  useIptvEnabled,
 } from "@reclinarr/native-ui";
 import { WebVideoSurface } from "@reclinarr/player-web";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
@@ -97,8 +101,17 @@ export function SearchScreen({ username }: { username: string }) {
 }
 
 export function LiveScreen({ username }: { username: string }) {
+  const navigation = useNavigation<Nav>();
   const nav = useScreenNav();
   const layout = useWebLayout();
+  const iptvEnabled = useIptvEnabled();
+
+  useEffect(() => {
+    if (!iptvEnabled) navigation.navigate("Home");
+  }, [iptvEnabled, navigation]);
+
+  if (!iptvEnabled) return <View />;
+
   return (
     <WebChrome username={username}>
       <SharedLive nav={nav} header={<PageHeading title="Live TV" />} insetX={layout.pageX} />
@@ -111,6 +124,16 @@ export function DownloadsScreen({ username }: { username: string }) {
   return (
     <WebChrome username={username}>
       <SharedDownloads nav={nav} header={<PageHeading title="Cache" />} />
+    </WebChrome>
+  );
+}
+
+export function MyListScreen({ username }: { username: string }) {
+  const layout = useWebLayout();
+  const nav = useScreenNav();
+  return (
+    <WebChrome username={username}>
+      <SharedMyList layout={layout} nav={nav} focusMode="touch" appearance="web" />
     </WebChrome>
   );
 }
@@ -172,6 +195,7 @@ export function PlayerScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<RouteProp<RootStackParamList, "Player">>();
   const params = route.params;
+  const iptvEnabled = useIptvEnabled();
   const sourceUrl = params?.source?.delivery?.url;
   const [ready, setReady] = useState<PlayParams | null>(sourceUrl ? params : null);
   const [status, setStatus] = useState<string | null>(sourceUrl ? null : "Resuming playback…");
@@ -179,6 +203,15 @@ export function PlayerScreen() {
   const navigationRef = useRef(navigation);
   navigationRef.current = navigation;
   const lastSavedPos = useRef(0);
+
+  useEffect(() => {
+    const iptvPlayback =
+      Boolean(params?.live) || params?.source?.provider === "dispatcharr" || ready?.source?.provider === "dispatcharr";
+    if (!iptvPlayback || iptvEnabled) return;
+    const nav = navigationRef.current;
+    if (nav.canGoBack()) nav.goBack();
+    else nav.reset({ index: 0, routes: [{ name: "Home" }] });
+  }, [params?.live, params?.source?.provider, ready?.source?.provider, iptvEnabled]);
 
   const identityKey = params?.identity
     ? [
@@ -386,6 +419,9 @@ export function SettingsScreen({ username }: { username: string }) {
         <Text style={styles.copy}>Signed in as {username}</Text>
         <Text style={styles.sectionTitle}>Playback</Text>
         <PlaybackLanguageSettings />
+        <PlaybackQualitySettings />
+        <Text style={styles.sectionTitle}>Features</Text>
+        <IptvSettings />
         <ServicesSettings />
         {session.data?.user.id ? (
           <>

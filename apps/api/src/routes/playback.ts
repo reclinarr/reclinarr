@@ -48,6 +48,12 @@ export async function registerPlaybackRoutes(
         preferredAudioLanguage: z.string().max(16).optional(),
         /** Client-measured throughput cap (bits/s) from /api/playback/bandwidth-probe. */
         maxStreamingBitrate: z.number().int().positive().max(50_000_000).optional(),
+        /** Max output height for Jellyfin DeviceProfile (quality ladder). */
+        maxHeight: z.number().int().positive().max(4320).optional(),
+        /** Session quality (Auto or locked rung) — used for ladder metadata. */
+        videoQuality: z.enum(["auto", "2160", "1080", "720", "480"]).optional(),
+        /** Settings default max — caps availableQualities on the source. */
+        settingsMaxQuality: z.enum(["auto", "2160", "1080", "720", "480"]).optional(),
         deviceProfile: z.enum(["web", "ios", "android"]).optional(),
       })
       .parse(req.body);
@@ -60,6 +66,9 @@ export async function registerPlaybackRoutes(
       audioStreamIndex: body.audioStreamIndex,
       preferredAudioLanguage: body.preferredAudioLanguage,
       maxStreamingBitrate: body.maxStreamingBitrate,
+      maxHeight: body.maxHeight,
+      videoQuality: body.videoQuality,
+      settingsMaxQuality: body.settingsMaxQuality,
       deviceProfile: body.deviceProfile,
       libraryOnly: isDemoSession(ctx, session),
     });
@@ -190,6 +199,11 @@ export async function registerPlaybackRoutes(
       preserveHigherPosition: body.event === "start" || body.positionSeconds < 5,
     });
 
+    // Watching again restores a title the user removed from Continue Watching.
+    if (body.positionSeconds > 30) {
+      ctx.continueWatchingHide.clearForIdentity(session.jellyfinUserId, identity);
+    }
+
     // Fan-out: best-effort, never await — Jellyfin latency/500s must not stall Play.
     void Promise.resolve()
       .then(() => ctx.jellyfin.reportProgress(userContext, body))
@@ -229,6 +243,9 @@ export async function registerPlaybackRoutes(
       // "start" at 0 must not wipe a saved Continue Watching position.
       preserveHigherPosition: body.event === "start" || body.positionSeconds < 5,
     });
+    if (body.positionSeconds > 30) {
+      ctx.continueWatchingHide.clearForIdentity(session.jellyfinUserId, body.identity);
+    }
     return { ok: true };
   });
 

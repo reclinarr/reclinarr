@@ -11,6 +11,7 @@ import {
   colors,
   NotificationsBell,
   openMedia,
+  useIptvEnabled,
   useIsDemoUser,
   webGradient,
 } from "@reclinarr/native-ui";
@@ -20,10 +21,11 @@ import { clearSession } from "../session";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-const LINKS: Array<{ name: keyof RootStackParamList; label: string }> = [
+const ALL_LINKS: Array<{ name: keyof RootStackParamList; label: string }> = [
   { name: "Home", label: "Home" },
   { name: "Movies", label: "Movies" },
   { name: "Series", label: "Series" },
+  { name: "MyList", label: "My List" },
   { name: "Live", label: "Live TV" },
 ];
 
@@ -51,6 +53,8 @@ export function WebChrome({
   const [panelOpen, setPanelOpen] = useState(false);
   const { narrowHeader, compactHeader, logoSize } = layout;
   const demo = useIsDemoUser();
+  const iptvEnabled = useIptvEnabled();
+  const LINKS = iptvEnabled ? ALL_LINKS : ALL_LINKS.filter((link) => link.name !== "Live");
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(searchValue.trim()), 400);
@@ -293,6 +297,16 @@ export function WebChrome({
             {menuOpen ? (
               <View style={styles.menu}>
                 {username ? <Text style={styles.menuName}>{username}</Text> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.menuItem}
+                  onPress={() => {
+                    setMenuOpen(false);
+                    navigation.navigate("MyList");
+                  }}
+                >
+                  <Text style={styles.menuText}>My List</Text>
+                </Pressable>
                 {demo ? null : (
                   <Pressable
                     accessibilityRole="button"

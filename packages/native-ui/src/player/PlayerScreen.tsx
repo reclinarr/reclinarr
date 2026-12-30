@@ -46,15 +46,20 @@ import {
   trackTelemetry,
 } from "@reclinarr/client";
 import {
+  activeSkipMarker,
+  availableVideoQualities,
   formatPlaybackIoError,
   isBehindLiveWindowError,
   isNonRecoverableLiveError,
   normalizeLanguageTag,
+  skipMarkerLabel,
+  videoQualityLabel,
   type AudioTrack,
   type EpisodeListItem,
   type MediaIdentity,
   type PlaybackSource,
   type SubtitleTrack,
+  type VideoQuality,
 } from "@reclinarr/shared";
 import { Artwork } from "../Artwork.js";
 import { Button } from "../Button.js";
@@ -69,6 +74,7 @@ import {
   NfAirPlayIcon,
   NfAudioSubsIcon,
   NfBackIcon,
+  NfCastIcon,
   NfEpisodesIcon,
   NfForward10Icon,
   NfFullscreenIcon,
@@ -76,6 +82,7 @@ import {
   NfPauseIcon,
   NfPlayIcon,
   NfPreviousEpisodeIcon,
+  NfQualityIcon,
   NfRewind10Icon,
   NfSpeedIcon,
   NfVolumeIcon,
@@ -241,7 +248,8 @@ export function PlayerScreen({
   const [audioIndex, setAudioIndex] = useState<number | null>(() =>
     audioStreamIndexFromSource(params.source),
   );
-  const [menu, setMenu] = useState<"none" | "subs" | "speed" | "episodes">("none");
+  const [menu, setMenu] = useState<"none" | "subs" | "speed" | "quality" | "episodes">("none");
+  const [qualityBusy, setQualityBusy] = useState(false);
   const menuRef = useRef(menu);
   menuRef.current = menu;
   const [episodeItems, setEpisodeItems] = useState<EpisodeListItem[]>([]);
@@ -256,6 +264,8 @@ export function PlayerScreen({
   const [fullscreen, setFullscreen] = useState(false);
   const [airPlayAvailable, setAirPlayAvailable] = useState(false);
   const [airPlayActive, setAirPlayActive] = useState(false);
+  const [castAvailable, setCastAvailable] = useState(false);
+  const [castActive, setCastActive] = useState(false);
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   /** Waiting on network / demux before or during playback. */
@@ -364,6 +374,23 @@ export function PlayerScreen({
     [isLive, reveal],
   );
 
+  const seekToSeconds = useCallback(
+    (seconds: number) => {
+      if (isLive) return;
+      const dur = knownDurationRef.current;
+      const cap = seekCapRef.current;
+      const maxDur = dur > 0 && Number.isFinite(dur) ? dur : Infinity;
+      const maxCap = Number.isFinite(cap) ? cap : Infinity;
+      const max = Math.min(maxDur, maxCap);
+      const next = Math.max(0, max === Infinity ? seconds : Math.min(max, seconds));
+      seekFn.current?.(next);
+      positionRef.current = next;
+      setPosition(next);
+      reveal();
+    },
+    [isLive, reveal],
+  );
+
   const seekToRatio = useCallback(
     (ratio: number) => {
       if (isLive) return;
@@ -463,13 +490,20 @@ export function PlayerScreen({
   }, []);
 
   const airPlayUnsub = useRef<(() => void) | null>(null);
+  const castUnsub = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
       airPlayUnsub.current?.();
       airPlayUnsub.current = null;
+      castUnsub.current?.();
+      castUnsub.current = null;
     },
     [],
   );
+
+  useEffect(() => {
+    transportRef.current?.setCastMedia?.({ title: params.title });
+  }, [params.title]);
 
   useEffect(() => {
     setSubtitleTracks(params.source.subtitles ?? []);
@@ -624,11 +658,13 @@ export function PlayerScreen({
   const seekCap = seekCapForSource(source, knownDuration);
   // Each progress tick that sets `position` re-renders this whole screen (~125 ms on an
   // armv7 TV, 4 ticks/s). Only the iOS subtitle overlay needs every tick; the chrome
-  // shows whole seconds; with both hidden, ticks update positionRef alone.
+  // shows whole seconds; with both hidden, ticks update positionRef alone — except when
+  // Skip Intro/Recap markers need second-level playhead updates while chrome is hidden.
+  const needsSkipPosition = Boolean(source.skipMarkers?.length);
   positionRenderRef.current =
     Platform.OS === "ios" && source.hls && sessionId && subIndex != null
       ? "ticks"
-      : controls
+      : controls || needsSkipPosition
         ? "seconds"
         : "never";
   pausedRef.current = paused;
@@ -945,6 +981,16 @@ export function PlayerScreen({
     reveal();
   }, [reveal]);
 
+  const openCast = useCallback(() => {
+    const t = transportRef.current;
+    if (!t?.showCastPicker) return;
+    t.setCastMedia?.({
+      title: params.title,
+      startSeconds: position,
+    });
+    void Promise.resolve(t.showCastPicker()).finally(() => reveal());
+  }, [params.title, position, reveal]);
+
   const applyRate = useCallback(
     (next: number) => {
       setRate(next);
@@ -1024,6 +1070,52 @@ export function PlayerScreen({
       }
     },
     [onReplaceParams],
+  );
+
+  const qualityOptions =
+    source.availableQualities ??
+    availableVideoQualities({
+      sourceHeight: source.sourceHeight,
+      settingsMax: source.selectedQuality === "auto" ? "auto" : source.selectedQuality,
+    });
+  const selectedQuality: VideoQuality = source.selectedQuality ?? "auto";
+  const showQualityMenu = !isLive && source.provider === "jellyfin" && qualityOptions.length > 1;
+
+  const changeVideoQuality = useCallback(
+    async (next: VideoQuality) => {
+      if (!identity || qualityBusy || next === selectedQuality) {
+        setMenu("none");
+        return;
+      }
+      setQualityBusy(true);
+      setError(null);
+      setIsBuffering(true);
+      try {
+        const nextSource = await resolvePlaybackForPlay(identity, {
+          startPositionSeconds: positionRef.current,
+          videoQuality: next,
+          meta: source.durationSeconds
+            ? { durationSeconds: source.durationSeconds }
+            : undefined,
+        });
+        trackFeature("video_quality_change");
+        setMenu("none");
+        onReplaceParams({
+          source: {
+            ...nextSource,
+            startPositionSeconds: positionRef.current,
+          },
+          title: params.title,
+          identity,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not change quality");
+        setIsBuffering(false);
+      } finally {
+        setQualityBusy(false);
+      }
+    },
+    [identity, onReplaceParams, params.title, qualityBusy, selectedQuality, source.durationSeconds],
   );
 
   const ensureEpisodeItems = useCallback(async () => {
@@ -1281,6 +1373,10 @@ export function PlayerScreen({
     remainingSeconds != null && remainingSeconds > 0 ? formatEndsAtClock(remainingSeconds) : "";
   const scrubTipRatio =
     scrubHover !== null && knownDuration > 0 ? Math.min(1, Math.max(0, scrubHover / knownDuration)) : null;
+  const skipActive =
+    !isLive && !error && autoplayCountdown == null
+      ? activeSkipMarker(source.skipMarkers, position)
+      : null;
 
   return (
     <Pressable
@@ -1496,6 +1592,10 @@ export function PlayerScreen({
             transportRef.current = t;
             t.setMuted(muted);
             t.setRate(rate);
+            t.setCastMedia?.({
+              title: params.title,
+              startSeconds: position,
+            });
             airPlayUnsub.current?.();
             setAirPlayAvailable(Boolean(t.isAirPlayAvailable?.()));
             setAirPlayActive(Boolean(t.isAirPlayActive?.()));
@@ -1503,6 +1603,14 @@ export function PlayerScreen({
               t.onAirPlayChange?.(() => {
                 setAirPlayAvailable(Boolean(t.isAirPlayAvailable?.()));
                 setAirPlayActive(Boolean(t.isAirPlayActive?.()));
+              }) ?? null;
+            castUnsub.current?.();
+            setCastAvailable(Boolean(t.isCastAvailable?.()));
+            setCastActive(Boolean(t.isCastActive?.()));
+            castUnsub.current =
+              t.onCastChange?.(() => {
+                setCastAvailable(Boolean(t.isCastAvailable?.()));
+                setCastActive(Boolean(t.isCastActive?.()));
               }) ?? null;
           }}
         />
@@ -1522,6 +1630,38 @@ export function PlayerScreen({
           <Text style={styles.autoplayText}>Next episode in {autoplayCountdown} seconds</Text>
           <Button label="Play next episode" onPress={() => void playNextEpisodeByUser()} showFocusRing hasTVPreferredFocus />
           <Button label="Back to browsing" variant="ghost" onPress={handleClose} showFocusRing />
+        </View>
+      ) : null}
+
+      {skipActive ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.skipPanel,
+            {
+              bottom: (controls ? 118 : 36) + insetBottom,
+              right: 20 + insetRight,
+            },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={skipMarkerLabel(skipActive.kind)}
+            hasTVPreferredFocus={Platform.isTV && !controls}
+            onFocus={() => onChromeFocusChange(true)}
+            onBlur={() => onChromeFocusChange(false)}
+            onPress={() => {
+              trackFeature(skipActive.kind === "recap" ? "skip_recap" : "skip_intro");
+              seekToSeconds(skipActive.endSeconds);
+            }}
+            style={(state) => [
+              styles.skipBtn,
+              isTvFocused(state) && styles.skipBtnFocused,
+              Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null,
+            ]}
+          >
+            <Text style={styles.skipBtnText}>{skipMarkerLabel(skipActive.kind)}</Text>
+          </Pressable>
         </View>
       ) : null}
 
@@ -1745,6 +1885,16 @@ export function PlayerScreen({
                 >
                   <NfAudioSubsIcon size={28} />
                 </IconButton>
+                {showQualityMenu ? (
+                  <IconButton
+                    onPress={() => setMenu((m) => (m === "quality" ? "none" : "quality"))}
+                    label="Video quality"
+                    disabled={qualityBusy}
+                    onTvFocusChange={onChromeFocusChange}
+                  >
+                    <NfQualityIcon size={28} />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   onPress={() => setMenu((m) => (m === "speed" ? "none" : "speed"))}
                   label="Playback speed"
@@ -1759,6 +1909,15 @@ export function PlayerScreen({
                     onTvFocusChange={onChromeFocusChange}
                   >
                     <NfAirPlayIcon size={26} color={airPlayActive ? colors.accent : "#fff"} />
+                  </IconButton>
+                ) : null}
+                {Platform.OS === "web" && castAvailable && !isLive ? (
+                  <IconButton
+                    onPress={openCast}
+                    label={castActive ? "Casting" : "Cast"}
+                    onTvFocusChange={onChromeFocusChange}
+                  >
+                    <NfCastIcon size={26} color={castActive ? colors.accent : "#fff"} />
                   </IconButton>
                 ) : null}
                 {Platform.OS === "web" ? (
@@ -1853,6 +2012,38 @@ export function PlayerScreen({
                     </Pressable>
                   ))}
                 </View>
+              </View>
+            ) : null}
+
+            {menu === "quality" ? (
+              <View style={styles.menu}>
+                <Text style={styles.menuHeading}>Video quality</Text>
+                {qualityOptions.map((option, i) => (
+                  <Pressable
+                    key={option.id}
+                    hasTVPreferredFocus={Platform.isTV && i === 0}
+                    onFocus={() => onChromeFocusChange(true)}
+                    onBlur={() => onChromeFocusChange(false)}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: selectedQuality === option.id,
+                      disabled: qualityBusy,
+                    }}
+                    disabled={qualityBusy}
+                    style={(state) => [styles.menuBtn, isTvFocused(state) && styles.menuBtnFocused]}
+                    onPress={() => void changeVideoQuality(option.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.menuItem,
+                        selectedQuality === option.id && styles.menuItemActive,
+                      ]}
+                    >
+                      {option.label || videoQualityLabel(option.id)}
+                      {option.id === "auto" ? " · Adaptive" : ""}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
             ) : null}
 
@@ -2308,6 +2499,32 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   autoplayPanel: { position: "absolute", right: 24, bottom: 100, maxWidth: 340, backgroundColor: "#181818", borderRadius: 8, padding: 20, gap: 12, zIndex: 20 },
+  skipPanel: {
+    position: "absolute",
+    zIndex: 18,
+    pointerEvents: "box-none",
+  },
+  skipBtn: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 4,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderWidth: 2,
+    borderColor: "transparent",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  skipBtnFocused: {
+    borderColor: colors.focus,
+    backgroundColor: "#fff",
+  },
+  skipBtnText: {
+    color: "#111",
+    fontSize: Platform.isTV ? 18 : 15,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+  },
   autoplayText: { color: "#fff", fontSize: 18, fontWeight: "600" },
   errorText: { color: colors.danger, fontSize: 16, textAlign: "center", maxWidth: 420 },
   errorCloseBtn: {

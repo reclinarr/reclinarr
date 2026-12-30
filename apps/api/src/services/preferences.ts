@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { VideoQualitySchema } from "@reclinarr/shared";
 import type { AppDb } from "../db/client.js";
 import { settings } from "../db/schema.js";
 
@@ -14,6 +15,8 @@ export const preferencesSchema = z.object({
       hearingImpaired: z.boolean().optional(),
     }),
   ]),
+  /** Default max streaming quality (Auto = ABR up to media). */
+  videoQuality: VideoQualitySchema.default("auto"),
 });
 
 export type Preferences = z.infer<typeof preferencesSchema>;
@@ -22,7 +25,11 @@ export const preferencesPatchSchema = preferencesSchema.partial();
 
 export type PreferencesPatch = z.infer<typeof preferencesPatchSchema>;
 
-const DEFAULTS: Preferences = { audioLanguage: null, subtitles: { mode: "off" } };
+const DEFAULTS: Preferences = {
+  audioLanguage: null,
+  subtitles: { mode: "off" },
+  videoQuality: "auto",
+};
 
 function keyFor(userId: string): string {
   return `preferences.${userId}`;

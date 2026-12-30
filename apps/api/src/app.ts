@@ -22,6 +22,7 @@ import { registerRequestRoutes } from "./routes/request.js";
 import { registerAcquisitionRoutes } from "./routes/acquisition.js";
 import { registerLiveRoutes } from "./routes/live.js";
 import { registerLibraryRoutes } from "./routes/library.js";
+import { registerContinueWatchingRoutes } from "./routes/continue-watching.js";
 import { registerMyListRoutes } from "./routes/mylist.js";
 import { registerAlertRoutes } from "./routes/alerts.js";
 import { registerPreferencesRoutes } from "./routes/preferences.js";
@@ -151,6 +152,7 @@ export async function buildApp(ctx: AppContext, opts: { onSetupSaved: () => void
   await registerLiveRoutes(app, ctx);
   await registerMyListRoutes(app, ctx);
   await registerAlertRoutes(app, ctx);
+  await registerContinueWatchingRoutes(app, ctx);
   await registerPreferencesRoutes(app, ctx);
   await registerPlaybackRoutes(app, ctx);
   await registerImageRoutes(app, ctx);
@@ -214,5 +216,6 @@ function apiMetricOperation(route: string): string | null {
   if (route.startsWith("/api/notifications") || route.startsWith("/api/reminders")) {
     return "notifications";
   }
+  if (route.startsWith("/api/continue-watching")) return "continue_watching_remove";
   return null;
 }

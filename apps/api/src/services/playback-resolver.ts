@@ -55,6 +55,9 @@ export class PlaybackResolver {
       audioStreamIndex?: number;
       preferredAudioLanguage?: string;
       maxStreamingBitrate?: number;
+      maxHeight?: number | null;
+      videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
       deviceProfile?: "web" | "ios" | "android";
       /** Demo accounts: Jellyfin library only — never IPTV playback or cache downloads. */
       libraryOnly?: boolean;
@@ -157,6 +160,9 @@ export class PlaybackResolver {
       audioStreamIndex?: number;
       preferredAudioLanguage?: string;
       maxStreamingBitrate?: number;
+      maxHeight?: number | null;
+      videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
       deviceProfile?: "web" | "ios" | "android";
       /** Demo accounts: Jellyfin library only — never IPTV playback or cache downloads. */
       libraryOnly?: boolean;
@@ -193,6 +199,9 @@ export class PlaybackResolver {
             audioStreamIndex: opts?.audioStreamIndex,
             preferredAudioLanguage: opts?.preferredAudioLanguage,
             maxStreamingBitrate: opts?.maxStreamingBitrate,
+            maxHeight: opts?.maxHeight,
+            videoQuality: opts?.videoQuality,
+            settingsMaxQuality: opts?.settingsMaxQuality,
             deviceProfile: opts?.deviceProfile,
           });
           if (source) return { status: "ready", source };

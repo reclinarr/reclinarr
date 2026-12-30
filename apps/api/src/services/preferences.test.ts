@@ -11,21 +11,36 @@ function store() {
 
 describe("PreferencesStore", () => {
   it("returns defaults for a user with nothing saved", () => {
-    expect(store().get("u1")).toEqual({ audioLanguage: null, subtitles: { mode: "off" } });
+    expect(store().get("u1")).toEqual({
+      audioLanguage: null,
+      subtitles: { mode: "off" },
+      videoQuality: "auto",
+    });
   });
 
   it("distinguishes never-saved from saved defaults", () => {
     const prefs = store();
     expect(prefs.find("u1")).toBeNull();
     prefs.update("u1", { audioLanguage: null });
-    expect(prefs.find("u1")).toEqual({ audioLanguage: null, subtitles: { mode: "off" } });
+    expect(prefs.find("u1")).toEqual({
+      audioLanguage: null,
+      subtitles: { mode: "off" },
+      videoQuality: "auto",
+    });
   });
 
   it("merges a partial update into what is stored", () => {
     const prefs = store();
     prefs.update("u1", { audioLanguage: "it" });
-    const next = prefs.update("u1", { subtitles: { mode: "on", language: "en" } });
-    expect(next).toEqual({ audioLanguage: "it", subtitles: { mode: "on", language: "en" } });
+    const next = prefs.update("u1", {
+      subtitles: { mode: "on", language: "en" },
+      videoQuality: "1080",
+    });
+    expect(next).toEqual({
+      audioLanguage: "it",
+      subtitles: { mode: "on", language: "en" },
+      videoQuality: "1080",
+    });
     expect(prefs.get("u1")).toEqual(next);
   });
 

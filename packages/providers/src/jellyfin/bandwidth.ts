@@ -1,7 +1,8 @@
 /** Fallback when a probe fails or returns nonsense. */
 export const DEFAULT_STREAMING_BITRATE = 8_000_000;
-export const MIN_STREAMING_BITRATE = 2_000_000;
-export const MAX_STREAMING_BITRATE = 20_000_000;
+export const MIN_STREAMING_BITRATE = 1_500_000;
+/** High enough for 4K transcodes when Settings/session quality allows. */
+export const MAX_STREAMING_BITRATE = 40_000_000;
 
 /** Bytes to pull during a throughput probe (~1.5 MiB). */
 export const BANDWIDTH_PROBE_BYTES = 1_500_000;

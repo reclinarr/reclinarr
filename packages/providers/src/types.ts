@@ -30,6 +30,10 @@ export interface LibraryProvider extends MediaProvider {
   ): Promise<Media | null>;
   /** Episode rows for a Jellyfin series item id (SxxExx). */
   listEpisodesForSeries?(userContext: UserContext, seriesItemId: string): Promise<Media[]>;
+  /** TMDb identity of every playable movie and series the user can see. */
+  listLibraryTitles(
+    userContext: UserContext,
+  ): Promise<Array<{ mediaType: "movie" | "tv"; tmdbId: number }>>;
   /** Browse library movies/series (paginated). */
   listLibrary?(
     userContext: UserContext,
@@ -55,6 +59,12 @@ export interface PlaybackProvider extends MediaProvider {
       preferredAudioLanguage?: string;
       /** Optional client-measured throughput cap (bits/s). */
       maxStreamingBitrate?: number;
+      /** Cap transcode/DirectPlay height (quality ladder). */
+      maxHeight?: number | null;
+      /** Session quality for ladder metadata on the PlaybackSource. */
+      videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      /** Settings default max — caps availableQualities. */
+      settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
       /**
        * Client capability profile. `ios`/`android` prefer DirectPlay/DirectStream
        * (single URL) so native players are not stuck on HLS segment auth.

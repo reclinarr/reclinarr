@@ -9,7 +9,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MainTabParamList, Nav, RootStackParamList } from "./src/nav";
 import { attachClient, ensureClient, loadServerUrl } from "./src/session";
-import { AnalyticsConsentGate } from "@reclinarr/native-ui";
+import { AnalyticsConsentGate, useIptvEnabled } from "@reclinarr/native-ui";
 import { colors } from "./src/theme";
 import {
   HomeTabIcon,
@@ -26,6 +26,7 @@ import { SearchScreen } from "./src/screens/SearchScreen";
 import { DetailsScreen } from "./src/screens/DetailsScreen";
 import { LiveScreen } from "./src/screens/LiveScreen";
 import { DownloadsScreen } from "./src/screens/DownloadsScreen";
+import { MyListScreen } from "./src/screens/MyListScreen";
 import { RequestsScreen } from "./src/screens/RequestsScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { PlayerScreen } from "./src/screens/PlayerScreen";
@@ -131,12 +132,14 @@ const Series = withUser((p) => <CatalogScreen {...p} mediaType="tv" title="Serie
 const Search = withUser(SearchScreen);
 const Live = withUser(LiveScreen);
 const Downloads = withUser(DownloadsScreen);
+const MyList = withUser(MyListScreen);
 const Requests = withUser(RequestsScreen);
 const Details = withUser((_p) => <DetailsScreen />);
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
+  const iptvEnabled = useIptvEnabled();
   return (
     <Tab.Navigator
       screenOptions={{
@@ -185,6 +188,8 @@ function MainTabs() {
         options={{
           tabBarLabel: "Live",
           tabBarIcon: ({ focused }) => <LiveTabIcon focused={focused} />,
+          tabBarButton: iptvEnabled ? undefined : () => null,
+          tabBarItemStyle: iptvEnabled ? undefined : { display: "none", width: 0, height: 0 },
         }}
       />
       <Tab.Screen
@@ -234,6 +239,7 @@ export function App() {
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Details" component={Details} />
             <Stack.Screen name="Downloads" component={Downloads} />
+            <Stack.Screen name="MyList" component={MyList} />
             <Stack.Screen name="Requests" component={Requests} />
             <Stack.Screen name="Profile" component={ProfileScreen} />
             <Stack.Screen name="Player" component={PlayerScreen} />

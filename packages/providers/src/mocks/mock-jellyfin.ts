@@ -1,5 +1,5 @@
 import type { Media, MediaIdentity, PlaybackSource, ProviderHealth } from "@reclinarr/shared";
-import { resolvePreferredAction } from "@reclinarr/shared";
+import { availableVideoQualities, resolvePreferredAction } from "@reclinarr/shared";
 import type { LibraryProvider, PlaybackProvider, UserContext } from "../types.js";
 import { JELLYFIN_CAPABILITIES } from "../types.js";
 
@@ -167,6 +167,14 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
     return { items: items.slice(start, start + limit), total: items.length };
   }
 
+  async listLibraryTitles(_ctx: UserContext) {
+    return library.flatMap(({ identity: { mediaType, tmdbId } }) => {
+      if (tmdbId == null || mediaType === "other") return [];
+      // Mock episodes carry their series' TMDb id.
+      return [{ mediaType: mediaType === "movie" ? ("movie" as const) : ("tv" as const), tmdbId }];
+    });
+  }
+
   async getByJellyfinItemId(_ctx: UserContext, itemId: string): Promise<Media | null> {
     return library.find((m) => m.identity.jellyfinItemId === itemId) ?? null;
   }
@@ -194,6 +202,11 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
       startPositionSeconds?: number;
       audioStreamIndex?: number;
       preferredAudioLanguage?: string;
+      maxStreamingBitrate?: number;
+      maxHeight?: number | null;
+      videoQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      settingsMaxQuality?: "auto" | "2160" | "1080" | "720" | "480";
+      deviceProfile?: "web" | "ios" | "android";
     },
   ): Promise<PlaybackSource | null> {
     if (!identity.jellyfinItemId) return null;
@@ -217,6 +230,9 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
     const audioStreamIndex = audioTracks.some((track) => track.index === preferred)
       ? preferred
       : 1;
+    const sourceHeight = 1080;
+    const settingsMax = opts?.settingsMaxQuality ?? "auto";
+    const selectedQuality = opts?.videoQuality ?? "auto";
     return {
       provider: "jellyfin",
       delivery: {
@@ -252,11 +268,27 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
           url: "/api/playback/bazarr/subtitle/mock-it",
         },
       ],
+      // Episodes get Skip Intro / Skip Recap markers so mock mode can exercise the chrome.
+      ...(media.identity.mediaType === "episode"
+        ? {
+            skipMarkers: [
+              { kind: "recap" as const, startSeconds: 0, endSeconds: 8 },
+              { kind: "intro" as const, startSeconds: 8, endSeconds: 25 },
+            ],
+          }
+        : {}),
+      sourceHeight,
+      selectedQuality,
+      availableQualities: availableVideoQualities({ sourceHeight, settingsMax }),
     };
   }
 
   async reportProgress(): Promise<void> {
     // no-op
+  }
+
+  async hideFromContinueWatching(): Promise<boolean> {
+    return true;
   }
 
   async refreshLibrary(): Promise<void> {

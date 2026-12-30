@@ -1,5 +1,17 @@
-import type { Media, MediaIdentity, MediaType, PlaybackSource, ProviderHealth } from "@reclinarr/shared";
-import { pickAudioTrackIndex, ProviderError } from "@reclinarr/shared";
+import type {
+  Media,
+  MediaIdentity,
+  MediaType,
+  PlaybackSource,
+  ProviderHealth,
+  VideoQuality,
+} from "@reclinarr/shared";
+import {
+  availableVideoQualities,
+  pickAudioTrackIndex,
+  ProviderError,
+  resolveSessionQuality,
+} from "@reclinarr/shared";
 import { HttpClient, mediaBrowserAuth } from "../http.js";
 import type { LibraryProvider, PlaybackProvider, UserContext } from "../types.js";
 import { JELLYFIN_CAPABILITIES } from "../types.js";
@@ -16,11 +28,13 @@ import {
   JellyfinAuthResultSchema,
   JellyfinItemSchema,
   JellyfinItemsResponseSchema,
+  JellyfinMediaSegmentsResponseSchema,
   JellyfinPlaybackInfoSchema,
   JellyfinSystemInfoSchema,
   JellyfinUserPolicySchema,
   type JellyfinItem,
 } from "./schemas.js";
+import { resolveSkipMarkers } from "./skip-markers.js";
 
 export interface JellyfinProviderOptions {
   baseUrl: string;
@@ -301,6 +315,29 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
     };
   }
 
+  async listLibraryTitles(
+    userContext: UserContext,
+  ): Promise<Array<{ mediaType: "movie" | "tv"; tmdbId: number }>> {
+    const { data } = await this.httpFor(userContext).request("GET", "/Items", {
+      query: {
+        Recursive: true,
+        userId: userContext.jellyfinUserId,
+        IncludeItemTypes: "Movie,Series",
+        // Whole library in one call, so ask only for what identifies a playable title.
+        Fields: "ProviderIds,Path",
+        EnableImages: false,
+        EnableUserData: false,
+        EnableTotalRecordCount: false,
+      },
+      schema: JellyfinItemsResponseSchema,
+    });
+    return (data.Items ?? []).flatMap((item) => {
+      const tmdbId = extractTmdbId(item);
+      if (tmdbId === undefined || !hasPlayableMedia(item)) return [];
+      return [{ mediaType: item.Type === "Series" ? ("tv" as const) : ("movie" as const), tmdbId }];
+    });
+  }
+
   async listEpisodesForSeries(userContext: UserContext, seriesItemId: string): Promise<Media[]> {
     if (!seriesItemId) return [];
     const { data } = await this.httpFor(userContext).request(
@@ -375,6 +412,10 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       preferredAudioLanguage?: string;
       /** Client-measured cap (bits/s); combined with a server probe of the Jellyfin hop. */
       maxStreamingBitrate?: number;
+      /** Cap output height via DeviceProfile CodecProfiles. */
+      maxHeight?: number | null;
+      videoQuality?: VideoQuality;
+      settingsMaxQuality?: VideoQuality;
       deviceProfile?: "web" | "ios" | "android";
     },
   ): Promise<PlaybackSource | null> {
@@ -404,6 +445,8 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
         ? Math.min(opts.maxStreamingBitrate, probed)
         : probed,
     );
+    const maxHeight =
+      opts?.maxHeight != null && opts.maxHeight > 0 ? Math.floor(opts.maxHeight) : null;
 
     const requestInfo = (audioStreamIndex?: number) =>
       this.httpFor(userContext).request(
@@ -414,8 +457,8 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
           body: {
             UserId: userContext.jellyfinUserId,
             DeviceProfile: native
-              ? nativeDeviceProfile(deviceProfile, maxStreamingBitrate)
-              : browserDeviceProfile(maxStreamingBitrate),
+              ? nativeDeviceProfile(deviceProfile, maxStreamingBitrate, maxHeight)
+              : browserDeviceProfile(maxStreamingBitrate, maxHeight),
             EnableDirectPlay: true,
             EnableDirectStream: true,
             EnableTranscoding: true,
@@ -536,6 +579,29 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
         };
       });
 
+    const videoStream = (source.MediaStreams ?? []).find((s) => s.Type === "Video");
+    const sourceHeight =
+      typeof videoStream?.Height === "number" && videoStream.Height > 0
+        ? videoStream.Height
+        : undefined;
+    const sourceBitrate =
+      typeof videoStream?.BitRate === "number" && videoStream.BitRate > 0
+        ? videoStream.BitRate
+        : typeof source.Bitrate === "number" && source.Bitrate > 0
+          ? source.Bitrate
+          : undefined;
+    const settingsMax = opts?.settingsMaxQuality ?? "auto";
+    const selectedQuality = resolveSessionQuality({
+      requested: opts?.videoQuality ?? "auto",
+      settingsMax,
+      sourceHeight,
+    });
+    const availableQualities = availableVideoQualities({
+      sourceHeight,
+      settingsMax,
+    });
+    const skipMarkers = await this.loadSkipMarkers(userContext, itemId);
+
     return {
       provider: "jellyfin",
       delivery: { mode: "proxy", url: proxyUrl },
@@ -556,7 +622,56 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       ...(durationSeconds != null && durationSeconds > 0 ? { durationSeconds } : {}),
       audioTracks,
       subtitles,
+      ...(skipMarkers.length ? { skipMarkers } : {}),
+      ...(sourceHeight != null ? { sourceHeight } : {}),
+      ...(sourceBitrate != null ? { sourceBitrate } : {}),
+      selectedQuality,
+      availableQualities,
     };
+  }
+
+  /**
+   * Load Skip Intro / Skip Recap ranges from Jellyfin MediaSegments (preferred)
+   * or chapter markers (Intro Skipper / named chapters) when segments are absent.
+   */
+  private async loadSkipMarkers(
+    userContext: UserContext,
+    itemId: string,
+  ): Promise<ReturnType<typeof resolveSkipMarkers>> {
+    const http = this.httpFor(userContext);
+    let segments: Array<{ Type?: string | null; StartTicks?: number | null; EndTicks?: number | null }> =
+      [];
+    try {
+      // No schema on the wire call — 404 bodies and older array payloads vary.
+      const { data, status } = await http.request<unknown>(
+        "GET",
+        `/MediaSegments/${encodeURIComponent(itemId)}`,
+        { allowStatuses: [404] },
+      );
+      if (status !== 404) {
+        const parsed = JellyfinMediaSegmentsResponseSchema.safeParse(data);
+        if (parsed.success) segments = parsed.data.Items ?? [];
+        else if (Array.isArray(data)) segments = data as typeof segments;
+      }
+    } catch {
+      // Older servers / missing MediaSegments — fall through to chapters.
+    }
+
+    let chapters: JellyfinItem["Chapters"];
+    try {
+      const { data } = await http.request("GET", `/Items/${encodeURIComponent(itemId)}`, {
+        query: {
+          userId: userContext.jellyfinUserId,
+          Fields: "Chapters",
+        },
+        schema: JellyfinItemSchema,
+      });
+      chapters = data.Chapters ?? [];
+    } catch {
+      chapters = [];
+    }
+
+    return resolveSkipMarkers({ segments, chapters });
   }
 
   async reportProgress(
@@ -627,6 +742,35 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       );
     } catch {
       /* ignore — Continue Watching may lag until the next successful write */
+    }
+  }
+
+  /**
+   * Best-effort hide from Jellyfin Continue Watching without wiping progress.
+   * Tries Emby-compatible HideFromResume, then newer ResumeOverride; ignores
+   * servers that lack both. Reclinarr still persists its own CW denylist.
+   */
+  async hideFromContinueWatching(userContext: UserContext, itemId: string): Promise<boolean> {
+    const http = this.httpFor(userContext);
+    const userId = encodeURIComponent(userContext.jellyfinUserId);
+    const id = encodeURIComponent(itemId);
+    try {
+      await http.request("POST", `/Users/${userId}/Items/${id}/HideFromResume`, {
+        query: { Hide: true },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      /* try newer override route */
+    }
+    try {
+      await http.request("POST", `/UserItems/${id}/ResumeOverride`, {
+        query: { userId: userContext.jellyfinUserId },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -1146,14 +1290,35 @@ function isNativeSafeAudio(codec: string | undefined): boolean {
   return ["aac", "mp3", "ac3", "eac3", "flac", "alac", "opus"].includes(c);
 }
 
+function heightCondition(maxHeight: number | null | undefined) {
+  const height = maxHeight != null && maxHeight > 0 ? Math.floor(maxHeight) : 2160;
+  const width = Math.round((height * 16) / 9);
+  return [
+    {
+      Condition: "LessThanEqual",
+      Property: "Width",
+      Value: String(Math.max(width, height)),
+      IsRequired: true,
+    },
+    {
+      Condition: "LessThanEqual",
+      Property: "Height",
+      Value: String(height),
+      IsRequired: true,
+    },
+  ];
+}
+
 /** iOS/Android profile — DirectPlay only containers the OS player can open. */
 function nativeDeviceProfile(
   kind: "ios" | "android",
   maxStreamingBitrate: number,
+  maxHeight?: number | null,
 ) {
   const videoAudio = "aac,mp3,ac3,eac3,flac,alac,opus";
   const videoCodecs = "h264,hevc,mpeg4,vp9";
   const maxBitrate = clampStreamingBitrate(maxStreamingBitrate);
+  const sizeLimits = heightCondition(maxHeight);
   const directPlayContainers = [
     {
       Container: "mp4,m4v,mov",
@@ -1219,18 +1384,7 @@ function nativeDeviceProfile(
             Value: "10",
             IsRequired: false,
           },
-          {
-            Condition: "LessThanEqual",
-            Property: "Width",
-            Value: "3840",
-            IsRequired: false,
-          },
-          {
-            Condition: "LessThanEqual",
-            Property: "Height",
-            Value: "2160",
-            IsRequired: false,
-          },
+          ...sizeLimits,
         ],
       },
       {
@@ -1249,6 +1403,7 @@ function nativeDeviceProfile(
             Value: "8",
             IsRequired: false,
           },
+          ...sizeLimits,
         ],
       },
     ],
@@ -1271,11 +1426,15 @@ function nativeDeviceProfile(
  * Browser-safe profile. Do NOT advertise DTS/TrueHD/EAC3/AC3 as DirectPlay —
  * Chromium will play video and silently drop unsupported audio.
  */
-function browserDeviceProfile(maxStreamingBitrate: number) {
+function browserDeviceProfile(
+  maxStreamingBitrate: number,
+  maxHeight?: number | null,
+) {
   // No AC3/DTS/TrueHD/FLAC in DirectPlay — Chrome plays video and drops them silently.
   const videoAudio = "aac,mp3,opus,vorbis";
   const videoCodecs = "h264,vp8,vp9,av1";
   const maxBitrate = clampStreamingBitrate(maxStreamingBitrate);
+  const sizeLimits = heightCondition(maxHeight);
   return {
     Name: "Reclinarr Web",
     MaxStreamingBitrate: maxBitrate,
@@ -1331,6 +1490,26 @@ function browserDeviceProfile(maxStreamingBitrate: number) {
     ],
     ContainerProfiles: [],
     CodecProfiles: [
+      {
+        Type: "Video",
+        Codec: "h264",
+        Conditions: [...sizeLimits],
+      },
+      {
+        Type: "Video",
+        Codec: "hevc",
+        Conditions: [...sizeLimits],
+      },
+      {
+        Type: "Video",
+        Codec: "av1",
+        Conditions: [...sizeLimits],
+      },
+      {
+        Type: "Video",
+        Codec: "vp9",
+        Conditions: [...sizeLimits],
+      },
       {
         Type: "VideoAudio",
         Codec: "aac",

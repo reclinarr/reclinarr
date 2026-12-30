@@ -10,9 +10,15 @@ import type {
   PlaybackResolveResult,
   PlaybackSource,
   SubtitleTrack,
+  VideoQuality,
 } from "@reclinarr/shared";
-import { POSTHOG_PROJECT_KEY } from "@reclinarr/shared";
+import {
+  POSTHOG_PROJECT_KEY,
+  resolveSessionQuality,
+  streamingCapsForQuality,
+} from "@reclinarr/shared";
 import { loadAudioLanguagePref } from "./audio-pref.js";
+import { getIptvEnabled } from "./iptv-pref.js";
 import type {
   AdminServicesResponse,
   ServiceEdit,
@@ -26,9 +32,12 @@ import {
   type PreferencesResponse,
   type UserPreferences,
 } from "./preferences.js";
+import { loadVideoQualityPref } from "./quality-pref.js";
 import { BW_PROBE_CACHE_KEY, type KeyValueStorage } from "./storage.js";
 import { sessionCookieHeader, withCatalogueDuration } from "./playback.js";
 import { SESSION_COOKIE } from "./session.js";
+
+const IPTV_DISABLED_MSG = "Live TV / IPTV is turned off in Settings";
 
 export interface LoginResult {
   user: { id: string; username: string; demo?: boolean };
@@ -51,8 +60,8 @@ const PLAY_BUFFER_TIMEOUT_MS = 60_000;
 const BW_PROBE_BYTES = 1_500_000;
 const BW_PROBE_TTL_MS = 5 * 60_000;
 const BW_PROBE_HEADROOM = 0.65;
-const BW_MIN = 2_000_000;
-const BW_MAX = 20_000_000;
+const BW_MIN = 1_500_000;
+const BW_MAX = 40_000_000;
 const POSTHOG_BATCH_URL = "https://eu.i.posthog.com/batch/";
 const TELEMETRY_EVENTS = new Set([
   "client.api_operation",
@@ -71,11 +80,15 @@ export const TELEMETRY_FEATURES = [
   "download",
   "my_list_add",
   "my_list_remove",
+  "continue_watching_remove",
   "live_favourite",
   "live_tune",
   "live_zap",
   "subtitle_change",
   "audio_language_change",
+  "video_quality_change",
+  "skip_intro",
+  "skip_recap",
   "next_episode",
   "autoplay_next",
 ] as const;
@@ -725,6 +738,18 @@ export class ReclinarrClient {
     return result;
   }
 
+  async removeFromContinueWatching(identity: MediaIdentity & { title?: string; posterUrl?: string }) {
+    const result = await this.request<{ ok: true; hidden: true; items: string[] }>(
+      "/api/continue-watching/remove",
+      {
+        method: "POST",
+        body: JSON.stringify(identity),
+      },
+    );
+    this.trackFeature("continue_watching_remove");
+    return result;
+  }
+
   adminServices() {
     return this.request<AdminServicesResponse>("/api/admin/services");
   }
@@ -901,6 +926,7 @@ export class ReclinarrClient {
       m3uAccountId?: number;
     };
   }) {
+    if (!getIptvEnabled()) throw new Error(IPTV_DISABLED_MSG);
     const result = await this.request<{ item: Acquisition }>("/api/acquisitions", {
       method: "POST",
       body: JSON.stringify(input),
@@ -981,6 +1007,10 @@ export class ReclinarrClient {
       audioStreamIndex?: number;
       preferredAudioLanguage?: string;
       maxStreamingBitrate?: number;
+      maxHeight?: number | null;
+      videoQuality?: VideoQuality;
+      /** Settings default — caps the quality ladder returned on the source. */
+      settingsMaxQuality?: VideoQuality;
       deviceProfile?: "web" | "ios" | "android";
     },
   ) {
@@ -992,6 +1022,9 @@ export class ReclinarrClient {
         audioStreamIndex: opts?.audioStreamIndex,
         preferredAudioLanguage: opts?.preferredAudioLanguage,
         maxStreamingBitrate: opts?.maxStreamingBitrate,
+        maxHeight: opts?.maxHeight ?? undefined,
+        videoQuality: opts?.videoQuality,
+        settingsMaxQuality: opts?.settingsMaxQuality,
         deviceProfile: opts?.deviceProfile,
       }),
     });
@@ -1059,6 +1092,11 @@ export class ReclinarrClient {
       /** Force a Jellyfin MediaStreams audio index (player language picker). */
       audioStreamIndex?: number;
       deviceProfile?: "web" | "ios" | "android";
+      /**
+       * Session quality override (player menu). Defaults to Settings max;
+       * Auto uses bandwidth probe ABR capped by Settings + media.
+       */
+      videoQuality?: VideoQuality;
       onBuffering?: (info: {
         acquisitionId: string;
         bytesDownloaded?: number;
@@ -1067,11 +1105,25 @@ export class ReclinarrClient {
     },
   ): Promise<PlaybackSource> {
     const started = Date.now();
-    const maxStreamingBitrate = await this.measurePlaybackBitrate(identity.jellyfinItemId);
+    const probedBitrate = await this.measurePlaybackBitrate(identity.jellyfinItemId);
     const preferredAudioLanguage =
       opts?.audioStreamIndex != null ? null : await loadAudioLanguagePref(this.storage);
+    const settingsMax = await loadVideoQualityPref(this.storage);
+    const requested = opts?.videoQuality ?? settingsMax;
+    const sessionQuality = resolveSessionQuality({
+      requested,
+      settingsMax,
+      sourceHeight: null,
+    });
+    const caps = streamingCapsForQuality({
+      quality: sessionQuality,
+      probedBitrate,
+    });
     const resolveOpts = {
-      maxStreamingBitrate,
+      maxStreamingBitrate: caps.maxStreamingBitrate,
+      maxHeight: caps.maxHeight,
+      videoQuality: sessionQuality,
+      settingsMaxQuality: settingsMax,
       startPositionSeconds: opts?.startPositionSeconds,
       deviceProfile: opts?.deviceProfile ?? inferDeviceProfile(),
       ...(opts?.audioStreamIndex != null ? { audioStreamIndex: opts.audioStreamIndex } : {}),
@@ -1080,7 +1132,11 @@ export class ReclinarrClient {
 
     const first = await this.resolvePlayback(identity, resolveOpts);
     if (first.status === "ready") {
-      return withCatalogueDuration(first.source, opts?.meta);
+      const source = withCatalogueDuration(first.source, opts?.meta);
+      if (!getIptvEnabled() && source.provider === "dispatcharr") {
+        throw new Error(IPTV_DISABLED_MSG);
+      }
+      return source;
     }
 
     const acquisitionId = first.acquisitionId;
@@ -1156,6 +1212,7 @@ export class ReclinarrClient {
     event?: "start" | "progress" | "stopped";
     title?: string;
   }) {
+    if (!getIptvEnabled()) return Promise.resolve({ ok: false as const });
     return this.request<{ ok: boolean }>("/api/playback/iptv-progress", {
       method: "POST",
       body: JSON.stringify(body),
@@ -1163,6 +1220,7 @@ export class ReclinarrClient {
   }
 
   liveGroups() {
+    if (!getIptvEnabled()) return Promise.resolve({ items: [] as LiveChannelGroup[] });
     return this.request<{ items: LiveChannelGroup[] }>("/api/live/groups");
   }
 
@@ -1174,6 +1232,9 @@ export class ReclinarrClient {
     favouritesOnly?: boolean;
     sort?: "number" | "name" | "name_desc";
   }) {
+    if (!getIptvEnabled()) {
+      return Promise.resolve({ items: [] as LiveChannel[], total: 0, favourites: [] as string[] });
+    }
     const qs = new URLSearchParams();
     if (opts?.groupId) qs.set("groupId", opts.groupId);
     if (opts?.search) qs.set("search", opts.search);
@@ -1188,6 +1249,7 @@ export class ReclinarrClient {
   }
 
   liveNow(channelUuids: string[]) {
+    if (!getIptvEnabled()) return Promise.resolve({ items: [] as LiveNowNext[] });
     return this.request<{ items: LiveNowNext[] }>("/api/live/now", {
       method: "POST",
       body: JSON.stringify({ channelUuids }),
@@ -1195,6 +1257,10 @@ export class ReclinarrClient {
   }
 
   liveGuide(opts?: { start?: string; end?: string }) {
+    if (!getIptvEnabled()) {
+      const now = new Date().toISOString();
+      return Promise.resolve({ items: [] as EpgProgramme[], start: now, end: now });
+    }
     const qs = new URLSearchParams();
     if (opts?.start) qs.set("start", opts.start);
     if (opts?.end) qs.set("end", opts.end);
@@ -1205,6 +1271,7 @@ export class ReclinarrClient {
   }
 
   async toggleLiveFavourite(uuid: string) {
+    if (!getIptvEnabled()) throw new Error(IPTV_DISABLED_MSG);
     const result = await this.request<{ favourites: string[]; favourite: boolean }>(
       `/api/live/favourites/${encodeURIComponent(uuid)}/toggle`,
       { method: "POST" },
@@ -1214,6 +1281,7 @@ export class ReclinarrClient {
   }
 
   playLiveChannel(uuid: string, opts?: { hls?: boolean }) {
+    if (!getIptvEnabled()) return Promise.reject(new Error(IPTV_DISABLED_MSG));
     return this.request<{ source: PlaybackSource; title?: string; channel?: LiveChannel }>(
       `/api/live/play/${encodeURIComponent(uuid)}`,
       {
@@ -1225,6 +1293,7 @@ export class ReclinarrClient {
 
   /** Keep the live tune alive; the server releases the IPTV slot for viewers that stop sending this. */
   liveHeartbeat(uuid: string) {
+    if (!getIptvEnabled()) return Promise.resolve({ ok: false as const });
     return this.request<{ ok: boolean }>("/api/live/heartbeat", {
       method: "POST",
       body: JSON.stringify({ uuid }),
@@ -1233,6 +1302,7 @@ export class ReclinarrClient {
 
   /** Release IPTV/live-HLS when leaving the player (back / close / unmount). */
   stopLivePlayback(uuid?: string) {
+    if (!getIptvEnabled()) return Promise.resolve({ ok: true as const });
     return this.request<{ ok: true }>("/api/live/stop", {
       method: "POST",
       body: JSON.stringify(uuid ? { uuid } : {}),
@@ -1343,6 +1413,12 @@ export function myListHas(type: "movie" | "tv", tmdbId: number) {
 
 export function toggleMyList(type: "movie" | "tv", tmdbId: number) {
   return getClient().toggleMyList(type, tmdbId);
+}
+
+export function removeFromContinueWatching(
+  identity: Parameters<ReclinarrClient["removeFromContinueWatching"]>[0],
+) {
+  return getClient().removeFromContinueWatching(identity);
 }
 
 export function adminServices() {

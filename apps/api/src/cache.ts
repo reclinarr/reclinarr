@@ -1,3 +1,4 @@
+import type { MediaRequestSummary } from "@reclinarr/providers";
 import type { Media } from "@reclinarr/shared";
 
 export interface CacheStore {
@@ -41,12 +42,25 @@ export class MemoryCache implements CacheStore {
     }
   }
 
+  /** Also detaches a load already running for the key, so its older result is never stored. */
   delete(key: string): void {
     this.store.delete(key);
+    this.inflight.delete(key);
+  }
+
+  *entries(): IterableIterator<[string, unknown]> {
+    for (const [key, entry] of this.store) yield [key, entry.value];
+  }
+
+  /** Deletes matching entries. Loads still running are offered with an `undefined` value. */
+  deleteWhere(match: (key: string, value: unknown) => boolean): void {
+    for (const [key, entry] of this.store) if (match(key, entry.value)) this.store.delete(key);
+    for (const key of this.inflight.keys()) if (match(key, undefined)) this.inflight.delete(key);
   }
 
   clear(): void {
     this.store.clear();
+    this.inflight.clear();
   }
 
   purgeExpired(): void {
@@ -57,17 +71,25 @@ export class MemoryCache implements CacheStore {
   }
 
   /** Concurrent callers for one key share a single loader run; a rejected load is not cached. */
-  async getOrLoad<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+  async getOrLoad<T>(
+    key: string,
+    ttlMs: number | ((value: T) => number),
+    loader: () => Promise<T>,
+  ): Promise<T> {
     const hit = this.get<T>(key);
     if (hit !== undefined) return hit;
     const pending = this.inflight.get(key) as Promise<T> | undefined;
     if (pending) return pending;
-    const run = loader()
+    const run: Promise<T> = loader()
       .then((value) => {
-        this.set(key, value, ttlMs);
+        if (this.inflight.get(key) === run) {
+          this.set(key, value, typeof ttlMs === "function" ? ttlMs(value) : ttlMs);
+        }
         return value;
       })
-      .finally(() => this.inflight.delete(key));
+      .finally(() => {
+        if (this.inflight.get(key) === run) this.inflight.delete(key);
+      });
     this.inflight.set(key, run);
     return run;
   }
@@ -76,6 +98,36 @@ export class MemoryCache implements CacheStore {
 const DISCOVERY_TTL_MS = 15 * 60_000;
 const SIMILAR_TTL_MS = 60 * 60_000;
 const DETAILS_TTL_MS = 5 * 60_000;
+
+/**
+ * TTLs while a request is in flight. Details must stay under the clients' 4 s poll so every poll
+ * sees new progress; an episode guide costs one Seerr call per season, so it refreshes less often.
+ */
+const ACTIVE_DETAILS_TTL_MS = 2_000;
+const ACTIVE_EPISODES_TTL_MS = 10_000;
+const ACTIVE_LIST_TTL_MS = 30_000;
+
+/** True while Seerr's state for a title can still move without anyone acting in Reclinarr. */
+export function isRequestInFlight(media: Pick<Media, "availability">): boolean {
+  const seerr = media.availability.find((a) => a.provider === "seerr");
+  if (!seerr) return false;
+  if (seerr.downloadProgress) return true;
+  // Older Seerr versions leave requests APPROVED forever, even once the title is available.
+  if (seerr.mediaStatus === "AVAILABLE") return false;
+  return [seerr.mediaStatus, seerr.requestStatus].some(
+    (status) => status === "PENDING" || status === "PROCESSING" || status === "APPROVED",
+  );
+}
+
+const ttlFor =
+  (idleMs: number, activeMs: number) =>
+  (value: Media | Media[] | null): number =>
+    mediaIn(value).some(isRequestInFlight) ? Math.min(idleMs, activeMs) : idleMs;
+
+function mediaIn(value: unknown): Media[] {
+  if (Array.isArray(value)) return value as Media[];
+  return value ? [value as Media] : [];
+}
 
 interface CacheableSeerr {
   discoverTrending(opts?: { page?: number; mediaType?: "movie" | "tv" }): Promise<Media[]>;
@@ -86,6 +138,13 @@ interface CacheableSeerr {
   getSimilar?(mediaType: "movie" | "tv", tmdbId: number): Promise<Media[]>;
   getDetails?(mediaType: "movie" | "tv", tmdbId: number): Promise<Media | null>;
   listTvEpisodes(tmdbId: number): Promise<Media[]>;
+  listRequests?(opts: {
+    asUser: number;
+    take?: number;
+    skip?: number;
+    filter?: string;
+    mediaType?: "movie" | "tv" | "all";
+  }): Promise<{ items: MediaRequestSummary[]; total: number }>;
 }
 
 /**
@@ -96,7 +155,7 @@ export function withSeerrCache<T extends CacheableSeerr>(seerr: T, cache: Memory
   const cached = Object.create(seerr) as T;
   const wrap = <A extends unknown[], R>(
     name: string,
-    ttlMs: number,
+    ttlMs: (value: R) => number,
     original: (...args: A) => Promise<R>,
   ) => {
     return async (...args: A): Promise<R> =>
@@ -107,30 +166,77 @@ export function withSeerrCache<T extends CacheableSeerr>(seerr: T, cache: Memory
       );
   };
 
-  cached.discoverTrending = wrap("trending", DISCOVERY_TTL_MS, seerr.discoverTrending);
+  const discoveryTtl = ttlFor(DISCOVERY_TTL_MS, ACTIVE_LIST_TTL_MS);
+  const similarTtl = ttlFor(SIMILAR_TTL_MS, ACTIVE_LIST_TTL_MS);
+  const detailsTtl = ttlFor(DETAILS_TTL_MS, ACTIVE_DETAILS_TTL_MS);
+  const episodesTtl = ttlFor(DETAILS_TTL_MS, ACTIVE_EPISODES_TTL_MS);
+
+  cached.discoverTrending = wrap("trending", discoveryTtl, seerr.discoverTrending);
   if (seerr.discoverMovies) {
-    cached.discoverMovies = wrap("movies", DISCOVERY_TTL_MS, seerr.discoverMovies);
+    cached.discoverMovies = wrap("movies", discoveryTtl, seerr.discoverMovies);
   }
-  if (seerr.discoverTv) cached.discoverTv = wrap("tv", DISCOVERY_TTL_MS, seerr.discoverTv);
+  if (seerr.discoverTv) cached.discoverTv = wrap("tv", discoveryTtl, seerr.discoverTv);
   if (seerr.discoverUpcomingMovies) {
-    cached.discoverUpcomingMovies = wrap(
-      "upcoming-movies",
-      DISCOVERY_TTL_MS,
-      seerr.discoverUpcomingMovies,
-    );
+    cached.discoverUpcomingMovies = wrap("upcoming-movies", discoveryTtl, seerr.discoverUpcomingMovies);
   }
   if (seerr.discoverUpcomingTv) {
-    cached.discoverUpcomingTv = wrap("upcoming-tv", DISCOVERY_TTL_MS, seerr.discoverUpcomingTv);
+    cached.discoverUpcomingTv = wrap("upcoming-tv", discoveryTtl, seerr.discoverUpcomingTv);
   }
-  if (seerr.getSimilar) cached.getSimilar = wrap("similar", SIMILAR_TTL_MS, seerr.getSimilar);
-  if (seerr.getDetails) cached.getDetails = wrap("details", DETAILS_TTL_MS, seerr.getDetails);
-  cached.listTvEpisodes = wrap("episodes", DETAILS_TTL_MS, seerr.listTvEpisodes);
+  if (seerr.getSimilar) cached.getSimilar = wrap("similar", similarTtl, seerr.getSimilar);
+  if (seerr.getDetails) cached.getDetails = wrap("details", detailsTtl, seerr.getDetails);
+  cached.listTvEpisodes = wrap("episodes", episodesTtl, seerr.listTvEpisodes);
+
+  const listRequests = seerr.listRequests;
+  if (listRequests) {
+    cached.listRequests = async (opts) => {
+      const page = await listRequests.call(seerr, opts);
+      dropOutdatedTitles(cache, page.items);
+      return page;
+    };
+  }
   return cached;
 }
 
-/** Drops cached Seerr details and episodes for a title, e.g. after a request changes its status. */
+/**
+ * The request list is never cached, so it is the first to show a request made or approved outside
+ * Reclinarr. Drop titles that are still cached as idle while the list says they are in flight.
+ */
+function dropOutdatedTitles(cache: MemoryCache, requests: MediaRequestSummary[]): void {
+  const inFlight = new Set<string>();
+  for (const { mediaType, tmdbId, status, mediaStatus, is4k } of requests) {
+    // Cached titles only carry the non-4K state.
+    if (tmdbId == null || is4k || mediaStatus === "AVAILABLE") continue;
+    if (status === "PENDING" || status === "APPROVED") inFlight.add(`${mediaType}:${tmdbId}`);
+  }
+  if (!inFlight.size) return;
+
+  const outdated = new Set<number>();
+  for (const [key, value] of cache.entries()) {
+    if (!key.startsWith("seerr:")) continue;
+    for (const media of mediaIn(value)) {
+      const { mediaType, tmdbId } = media.identity;
+      if (tmdbId != null && inFlight.has(`${mediaType}:${tmdbId}`) && !isRequestInFlight(media)) {
+        outdated.add(tmdbId);
+      }
+    }
+  }
+  for (const tmdbId of outdated) invalidateSeerrTitle(cache, tmdbId);
+}
+
+/**
+ * Drops everything cached from Seerr that shows this title's request state: its details, its
+ * episodes and any discovery or similar list containing it. Other lists stay cached.
+ */
 export function invalidateSeerrTitle(cache: MemoryCache, tmdbId: number): void {
-  cache.delete(`seerr:details:${JSON.stringify(["movie", tmdbId])}`);
-  cache.delete(`seerr:details:${JSON.stringify(["tv", tmdbId])}`);
-  cache.delete(`seerr:episodes:${JSON.stringify([tmdbId])}`);
+  const own = new Set([
+    `seerr:details:${JSON.stringify(["movie", tmdbId])}`,
+    `seerr:details:${JSON.stringify(["tv", tmdbId])}`,
+    `seerr:episodes:${JSON.stringify([tmdbId])}`,
+  ]);
+  cache.deleteWhere((key, value) => {
+    if (own.has(key)) return true;
+    if (!key.startsWith("seerr:") || /^seerr:(details|episodes):/.test(key)) return false;
+    // A list still loading may contain the title in its old state.
+    return value === undefined || mediaIn(value).some((m) => m.identity.tmdbId === tmdbId);
+  });
 }
