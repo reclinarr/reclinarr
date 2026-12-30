@@ -1,4 +1,29 @@
-import type { Media } from "@reclinarr/shared";
+import { resolvePreferredAction, type Media } from "@reclinarr/shared";
+import { getIptvEnabled } from "./iptv-pref.js";
+
+type IptvGatable = {
+  availability: Media["availability"];
+  preferredAction: Media["preferredAction"];
+};
+
+/** Strip Dispatcharr/IPTV availability and recompute preferredAction. */
+export function withoutIptvAvailability<T extends IptvGatable>(item: T): T {
+  const availability = item.availability.filter((a) => a.provider !== "dispatcharr");
+  if (availability.length === item.availability.length) {
+    if (item.preferredAction !== "PLAY_IPTV") return item;
+    return { ...item, preferredAction: resolvePreferredAction(availability) };
+  }
+  return {
+    ...item,
+    availability,
+    preferredAction: resolvePreferredAction(availability),
+  };
+}
+
+/** Apply the Settings Live TV / IPTV toggle to a media or episode row. */
+export function gateIptvMedia<T extends IptvGatable>(item: T): T {
+  return getIptvEnabled() ? item : withoutIptvAvailability(item);
+}
 
 export function mediaHref(media: Media): string | null {
   const { jellyfinItemId, jellyfinSeriesId, tmdbId, mediaType } = media.identity;
@@ -22,12 +47,26 @@ export function mediaHref(media: Media): string | null {
   return null;
 }
 
-export function canPlayMedia(media: Pick<Media, "preferredAction">): boolean {
-  return (
-    media.preferredAction === "PLAY_JELLYFIN" ||
-    media.preferredAction === "PLAY_CACHE" ||
-    media.preferredAction === "PLAY_IPTV"
-  );
+function playableAction(action: Media["preferredAction"]): boolean {
+  if (action === "PLAY_JELLYFIN" || action === "PLAY_CACHE") return true;
+  return getIptvEnabled() && action === "PLAY_IPTV";
+}
+
+export function canPlayMedia(
+  media: Pick<Media, "preferredAction"> & Partial<Pick<Media, "availability">>,
+): boolean {
+  if (!getIptvEnabled()) {
+    if (media.availability) {
+      return playableAction(
+        withoutIptvAvailability({
+          availability: media.availability,
+          preferredAction: media.preferredAction,
+        }).preferredAction,
+      );
+    }
+    return media.preferredAction === "PLAY_JELLYFIN" || media.preferredAction === "PLAY_CACHE";
+  }
+  return playableAction(media.preferredAction);
 }
 
 export function formatRuntime(minutes?: number): string | null {
@@ -87,6 +126,7 @@ export interface PrimaryAction {
  * then Requested → Downloading n% until the library picks it up.
  */
 export function primaryAction(media: Media): PrimaryAction {
+  media = gateIptvMedia(media);
   const resume = resumePositionSeconds(media) != null;
   switch (media.preferredAction) {
     case "PLAY_JELLYFIN":
@@ -136,6 +176,7 @@ export function primaryAction(media: Media): PrimaryAction {
 }
 
 export function actionLabel(media: Media): string {
+  media = gateIptvMedia(media);
   switch (media.preferredAction) {
     case "PLAY_JELLYFIN":
     case "PLAY_CACHE": {
@@ -173,6 +214,7 @@ export function actionLabel(media: Media): string {
 
 /** Poster chip for discovery rails — Request when requestable and not on IPTV. */
 export function cardBadge(media: Media): string | undefined {
+  media = gateIptvMedia(media);
   if (media.preferredAction === "PLAY_JELLYFIN" || media.preferredAction === "PLAY_CACHE") return "Ready to play";
   if (media.preferredAction === "PLAY_IPTV") return "On demand";
   const percent = requestDownloadPercent(media);

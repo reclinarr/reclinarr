@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -9,7 +9,7 @@ import {
 } from "@react-navigation/native";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PlayerScreen as SharedPlayer } from "@reclinarr/native-ui";
+import { PlayerScreen as SharedPlayer, useIptvEnabled } from "@reclinarr/native-ui";
 import { NativeVideoSurface } from "../NativeVideoSurface";
 import type { RootStackParamList } from "../nav";
 
@@ -27,6 +27,12 @@ export function PlayerScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "Player">>();
   const insets = useSafeAreaInsets();
   const params = route.params;
+  const iptvEnabled = useIptvEnabled();
+  const iptvPlayback = Boolean(params?.live) || params?.source?.provider === "dispatcharr";
+
+  useEffect(() => {
+    if (iptvPlayback && !iptvEnabled) navigation.goBack();
+  }, [iptvPlayback, iptvEnabled, navigation]);
 
   useFocusEffect(
     useCallback(() => {
@@ -38,6 +44,8 @@ export function PlayerScreen() {
       };
     }, []),
   );
+
+  if (iptvPlayback && !iptvEnabled) return null;
 
   return (
     <SharedPlayer

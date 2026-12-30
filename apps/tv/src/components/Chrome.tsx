@@ -26,6 +26,7 @@ import {
   TvInitialFocusSuppressProvider,
   colors,
   isTvFocused,
+  useIptvEnabled,
   useIsDemoUser,
   webBg,
 } from "@reclinarr/native-ui";
@@ -41,7 +42,7 @@ type TabName = keyof MainTabParamList;
 /** Routes presented over Chrome (transparent modal / player) that must own D-pad focus. */
 const FOCUS_OVERLAY_ROUTES = new Set<keyof RootStackParamList>(["Details", "Player"]);
 
-const LINKS: Array<{ name: TabName; label: string }> = [
+const ALL_LINKS: Array<{ name: TabName; label: string }> = [
   { name: "Home", label: "Home" },
   { name: "Movies", label: "Movies" },
   { name: "Series", label: "Series" },
@@ -364,6 +365,8 @@ function TopNav({
   const queryClient = useQueryClient();
   const layout = useTvLayout();
   const demo = useIsDemoUser();
+  const iptvEnabled = useIptvEnabled();
+  const LINKS = iptvEnabled ? ALL_LINKS : ALL_LINKS.filter((link) => link.name !== "Live");
   const [activeTab, setActiveTab] = useState<ViewInstance | null>(null);
   const initial = ((username ?? "U").trim()[0] || "U").toUpperCase();
 

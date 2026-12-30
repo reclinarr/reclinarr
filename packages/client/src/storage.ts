@@ -9,6 +9,8 @@ export const SUBTITLE_PREF_KEY = "reclinarr_subtitle_pref";
 export const AUDIO_LANG_PREF_KEY = "reclinarr_audio_lang_pref";
 /** Default max streaming quality: `auto` | `2160` | `1080` | `720` | `480`. */
 export const QUALITY_PREF_KEY = "reclinarr_video_quality_pref";
+/** `"1"` / `"0"` — Live TV / IPTV chrome and routes. Missing key means enabled. */
+export const IPTV_ENABLED_KEY = "reclinarr_iptv_enabled";
 export const BW_PROBE_CACHE_KEY = "reclinarr.bwProbe";
 
 export async function readStorage(storage: KeyValueStorage | undefined, key: string): Promise<string | null> {
