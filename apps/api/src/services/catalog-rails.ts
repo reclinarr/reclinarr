@@ -11,24 +11,12 @@ export interface CatalogRail {
 
 export { MOVIE_GENRE_RAILS, TV_GENRE_RAILS };
 
-export function libraryKeysFromItems(items: Media[]): Set<string> {
-  const keys = new Set<string>();
-  for (const item of items) {
-    const tmdbId = item.identity.tmdbId;
-    const mediaType = item.identity.mediaType;
-    if (tmdbId && (mediaType === "movie" || mediaType === "tv")) {
-      keys.add(`${mediaType}:${tmdbId}`);
-    }
-  }
-  return keys;
-}
-
 export function enrichAndFilterRail(
   ctx: AppContext,
   id: string,
   title: string,
   items: Media[],
-  libraryKeys?: Set<string>,
+  libraryKeys: Set<string>,
 ): CatalogRail | null {
   if (!items.length) return null;
   const enriched = enrichDiscoveryRow(ctx, items, { libraryKeys });
@@ -37,8 +25,12 @@ export function enrichAndFilterRail(
 }
 
 /** Discovery rails for Home (after personal rows). */
-export async function buildHomeDiscoveryRails(ctx: AppContext): Promise<CatalogRail[]> {
-  const [trending, popularMovies, popularSeries] = await Promise.all([
+export async function buildHomeDiscoveryRails(
+  ctx: AppContext,
+  libraryKeysLoad: Promise<Set<string>>,
+): Promise<CatalogRail[]> {
+  const [libraryKeys, trending, popularMovies, popularSeries] = await Promise.all([
+    libraryKeysLoad,
     ctx.seerr.discoverTrending({ page: 1 }).catch(() => [] as Media[]),
     ctx.seerr.discoverMovies
       ? ctx.seerr.discoverMovies({ page: 1 }).catch(() => [] as Media[])
@@ -49,9 +41,9 @@ export async function buildHomeDiscoveryRails(ctx: AppContext): Promise<CatalogR
   ]);
 
   return [
-    enrichAndFilterRail(ctx, "trending", "Trending", trending),
-    enrichAndFilterRail(ctx, "popular-movies", "Popular Movies", popularMovies),
-    enrichAndFilterRail(ctx, "popular-series", "Popular Series", popularSeries),
+    enrichAndFilterRail(ctx, "trending", "Trending", trending, libraryKeys),
+    enrichAndFilterRail(ctx, "popular-movies", "Popular Movies", popularMovies, libraryKeys),
+    enrichAndFilterRail(ctx, "popular-series", "Popular Series", popularSeries, libraryKeys),
   ].filter((r): r is CatalogRail => r != null);
 }
 

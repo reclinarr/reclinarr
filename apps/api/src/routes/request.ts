@@ -68,12 +68,13 @@ export async function registerRequestRoutes(app: FastifyInstance, ctx: AppContex
       throw err;
     }
 
-    await ctx.seerr.requestMedia(identity, {
-      asUser: await linkedSeerrUser(ctx, session.jellyfinUserId),
-      seasons: body.seasons,
-      is4k: body.is4k,
-    });
-    invalidateSeerrTitle(ctx.cache, identity.tmdbId);
+    const asUser = await linkedSeerrUser(ctx, session.jellyfinUserId);
+    try {
+      await ctx.seerr.requestMedia(identity, { asUser, seasons: body.seasons, is4k: body.is4k });
+    } finally {
+      // Also on failure: Seerr rejecting a duplicate request means our cached state is outdated.
+      invalidateSeerrTitle(ctx.cache, identity.tmdbId);
+    }
 
     const resolved = await resolveMediaByTmdb(
       ctx,
