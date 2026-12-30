@@ -224,6 +224,8 @@ export class SeerrProvider implements DiscoveryProvider, RequestProvider {
       if (season.status != null) seasonStatus.set(season.seasonNumber, season.status);
     }
     const seriesStatus = data.mediaInfo?.status;
+    // Sonarr queue rows on the series mediaInfo include per-episode S/E.
+    const seriesDownloadStatus = data.mediaInfo?.downloadStatus;
 
     const lists = await mapPool(seasonNumbers, 4, async (seasonNumber) => {
       try {
@@ -234,7 +236,7 @@ export class SeerrProvider implements DiscoveryProvider, RequestProvider {
         );
         const status = seasonStatus.get(seasonNumber) ?? seriesStatus;
         return (season.episodes ?? []).map((episode) =>
-          mapSeerrEpisodeToMedia(episode, tmdbId, seasonNumber, status),
+          mapSeerrEpisodeToMedia(episode, tmdbId, seasonNumber, status, seriesDownloadStatus),
         );
       } catch {
         return [];

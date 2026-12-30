@@ -20,6 +20,8 @@ export { BazarrProvider, type BazarrSubtitleQuery } from "./bazarr/provider.js";
 export {
   mapSearchResultToMedia,
   mapMediaInfoToRequestAvailability,
+  mapSeerrEpisodeToMedia,
+  mapDownloadProgress,
   tmdbImageUrl,
 } from "./seerr/map.js";
 export {
