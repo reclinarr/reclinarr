@@ -1,10 +1,18 @@
 import { useRef, useState, type Ref } from "react";
-import { FlatList, Text, View, type LayoutChangeEvent, type ListViewToken, type ViewInstance } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type ListViewToken,
+  type ViewInstance,
+} from "react-native";
 import type { Media } from "@reclinarr/shared";
 import { canPlayMedia } from "@reclinarr/client";
 import { HScroll } from "./HScroll.js";
 import { PosterCard } from "./PosterCard.js";
-import { usePreferredFocusOnce } from "./focus.js";
+import { isTvFocused, usePreferredFocusOnce } from "./focus.js";
 import type { NativeLayout } from "./layout.js";
 import { colors } from "./theme.js";
 import type { Appearance } from "./screens/types.js";
@@ -26,7 +34,9 @@ export function MediaRail({
   ranked = false,
   onOpen,
   onPlay,
+  onRemoveFromContinueWatching,
   onFocusCard,
+  onSeeAll,
   preferFirst = false,
   preferIndex,
   onLayout,
@@ -43,7 +53,11 @@ export function MediaRail({
   ranked?: boolean;
   onOpen: (media: Media, index: number) => void;
   onPlay?: (media: Media, index: number) => void;
+  /** Continue Watching hygiene — hide without wiping progress. */
+  onRemoveFromContinueWatching?: (media: Media, index: number) => void;
   onFocusCard?: () => void;
+  /** Optional “See all” action next to the rail title (e.g. My List page). */
+  onSeeAll?: () => void;
   preferFirst?: boolean;
   /** TV: card that should take D-pad focus on mount (rail starts scrolled to it). */
   preferIndex?: number;
@@ -66,7 +80,8 @@ export function MediaRail({
       visibleRange.current = { first: Math.min(...indices), last: Math.max(...indices) };
     }
   }).current;
-  const stride = layout.cardWidth + layout.cardGap;
+  const rankPad = ranked ? 18 : 0;
+  const stride = layout.cardWidth + layout.cardGap + rankPad;
   const preferred = preferIndex ?? (preferFirst ? 0 : undefined);
   const [initialIndex] = useState(preferred);
   const initialFocus = usePreferredFocusOnce(preferred != null);
@@ -109,16 +124,54 @@ export function MediaRail({
         overflow: "visible",
       }}
     >
-      <Text
+      <View
         style={{
-          color: browse ? "#fff" : colors.text,
-          fontSize: browse ? 18 : layout.railTitleSize,
-          fontWeight: browse ? "500" : "700",
+          flexDirection: "row",
+          alignItems: "baseline",
+          justifyContent: "space-between",
+          gap: 12,
           marginBottom: browse ? 4 : 8,
+          paddingRight: layout.pageX,
         }}
       >
-        {title}
-      </Text>
+        <Text
+          style={{
+            color: browse ? "#fff" : colors.text,
+            fontSize: browse ? 18 : layout.railTitleSize,
+            fontWeight: browse ? "500" : "700",
+            flexShrink: 1,
+          }}
+        >
+          {title}
+        </Text>
+        {onSeeAll ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`See all ${title}`}
+            onPress={onSeeAll}
+            style={(state) => [
+              {
+                paddingVertical: 4,
+                paddingHorizontal: 2,
+                borderWidth: 2,
+                borderColor: "transparent",
+                borderRadius: 6,
+              },
+              showFocusRing && isTvFocused(state) && { borderColor: colors.focus },
+            ]}
+          >
+            <Text
+              style={{
+                color: colors.muted,
+                fontSize: browse ? 14 : Math.max(13, layout.railTitleSize - 3),
+                fontWeight: "600",
+              }}
+            >
+              See all
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       {hoverRails ? (
         <View
           {...({ dataSet: { seRailTrack: "1" } } as object)}
@@ -161,6 +214,11 @@ export function MediaRail({
                         ? () => onPlay(item, index)
                         : undefined
                     }
+                    onRemoveFromContinueWatching={
+                      onRemoveFromContinueWatching
+                        ? () => onRemoveFromContinueWatching(item, index)
+                        : undefined
+                    }
                   />
                 );
               })
@@ -199,6 +257,7 @@ export function MediaRail({
               variant={focusRails ? "focus" : "caption"}
               showFocusRing={showFocusRing}
               borderRadius={focusRails ? 8 : showFocusRing ? 4 : 6}
+              rank={ranked ? index + 1 : undefined}
               hasTVPreferredFocus={preferred === index ? initialFocus.prefer : undefined}
               focusRef={preferred === index ? initialFocus.ref : undefined}
               onBlurCard={preferred === index ? initialFocus.onBlur : undefined}
@@ -219,6 +278,11 @@ export function MediaRail({
               onPlay={
                 onPlay && canPlayMedia(item) && item.identity.mediaType !== "tv"
                   ? () => onPlay(item, index)
+                  : undefined
+              }
+              onRemoveFromContinueWatching={
+                onRemoveFromContinueWatching
+                  ? () => onRemoveFromContinueWatching(item, index)
                   : undefined
               }
             />

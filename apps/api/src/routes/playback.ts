@@ -199,6 +199,11 @@ export async function registerPlaybackRoutes(
       preserveHigherPosition: body.event === "start" || body.positionSeconds < 5,
     });
 
+    // Watching again restores a title the user removed from Continue Watching.
+    if (body.positionSeconds > 30) {
+      ctx.continueWatchingHide.clearForIdentity(session.jellyfinUserId, identity);
+    }
+
     // Fan-out: best-effort, never await — Jellyfin latency/500s must not stall Play.
     void Promise.resolve()
       .then(() => ctx.jellyfin.reportProgress(userContext, body))
@@ -238,6 +243,9 @@ export async function registerPlaybackRoutes(
       // "start" at 0 must not wipe a saved Continue Watching position.
       preserveHigherPosition: body.event === "start" || body.positionSeconds < 5,
     });
+    if (body.positionSeconds > 30) {
+      ctx.continueWatchingHide.clearForIdentity(session.jellyfinUserId, body.identity);
+    }
     return { ok: true };
   });
 

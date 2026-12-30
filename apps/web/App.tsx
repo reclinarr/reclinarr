@@ -16,7 +16,9 @@ import {
   HomeScreen,
   LiveScreen,
   LoginScreen,
+  ProfilesScreen,
   MoviesScreen,
+  MyListScreen,
   PlayerScreen,
   SettingsScreen,
   RequestsScreen,
@@ -52,7 +54,7 @@ function BootScreen() {
         void syncPreferences().catch((err) => console.error("[preferences] sync failed", err));
         navigation.reset({ index: 0, routes: [{ name: "Home" }] });
       } catch {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     })();
   }, [navigation]);
@@ -67,7 +69,7 @@ function withUser(Screen: (props: { username: string }) => JSX.Element) {
     const session = useQuery({ queryKey: ["me"], queryFn: () => me() });
     useEffect(() => {
       if (session.isError) {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     }, [navigation, session.isError]);
     if (session.isLoading || session.isError) return <Loading />;
@@ -86,6 +88,7 @@ const Series = withUser(SeriesScreen);
 const Search = withUser(SearchScreen);
 const Live = withUser(LiveScreen);
 const Downloads = withUser(DownloadsScreen);
+const MyList = withUser(MyListScreen);
 const Requests = withUser(RequestsScreen);
 const Settings = withUser(SettingsScreen);
 const Details = withUser((_p) => <DetailsScreen />);
@@ -135,6 +138,7 @@ export function App() {
           }}
         >
           <Stack.Screen name="Boot" component={BootScreen} />
+          <Stack.Screen name="Profiles" component={ProfilesScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Setup" component={SetupWizard} />
           <Stack.Screen name="Home" component={Home} />
@@ -143,6 +147,7 @@ export function App() {
           <Stack.Screen name="Search" component={Search} />
           <Stack.Screen name="Live" component={Live} />
           <Stack.Screen name="Downloads" component={Downloads} />
+          <Stack.Screen name="MyList" component={MyList} />
           <Stack.Screen name="Requests" component={Requests} />
           <Stack.Screen name="Settings" component={Settings} />
           <Stack.Screen

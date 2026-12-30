@@ -20,7 +20,7 @@ export function ProfileScreen() {
   const session = useQuery({ queryKey: ["me"], queryFn: () => me() });
   const username = session.data?.user.username ?? "";
 
-  const signOut = useMutation({
+  const leaveSession = useMutation({
     mutationFn: async () => {
       try {
         await logout();
@@ -31,7 +31,7 @@ export function ProfileScreen() {
     },
     onSuccess: async () => {
       await qc.clear();
-      navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+      navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
     },
   });
 
@@ -40,11 +40,14 @@ export function ProfileScreen() {
       <ScreenHeader title="Profile" showBack />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
         <Text style={styles.name}>{username || "Signed in"}</Text>
-        <Text style={styles.copy}>Cache, requests, playback languages, and Live TV.</Text>
+        <Text style={styles.copy}>My List, cache, requests, playback languages, and Live TV.</Text>
+
         <PlaybackLanguageSettings />
         <PlaybackQualitySettings />
         <IptvSettings />
         {session.data?.user.id ? <AnalyticsConsentSettings userId={session.data.user.id} /> : null}
+        <Button label="My List" variant="ghost" onPress={() => navigation.navigate("MyList")} />
+        <View style={{ height: 10 }} />
         {session.data?.user.demo ? null : (
           <>
             <Button label="Cache" variant="ghost" onPress={() => navigation.navigate("Downloads")} />
@@ -60,10 +63,17 @@ export function ProfileScreen() {
         />
         <View style={{ height: 24 }} />
         <Button
-          label={signOut.isPending ? "Signing out…" : "Sign out"}
+          label={leaveSession.isPending ? "Switching…" : "Switch profile"}
+          variant="ghost"
+          onPress={() => leaveSession.mutate()}
+          disabled={leaveSession.isPending}
+        />
+        <View style={{ height: 10 }} />
+        <Button
+          label={leaveSession.isPending ? "Signing out…" : "Sign out"}
           variant="danger"
-          onPress={() => signOut.mutate()}
-          disabled={signOut.isPending}
+          onPress={() => leaveSession.mutate()}
+          disabled={leaveSession.isPending}
         />
       </ScrollView>
     </View>

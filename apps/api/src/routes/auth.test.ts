@@ -109,4 +109,13 @@ describe("session resolution", () => {
     await app.inject({ method: "POST", url: "/api/auth/logout", headers: { [SESSION_HEADER]: session.id } });
     expect(ctx.liveHls.channelHasViewers("00000000-0000-4000-8000-0000000000aa")).toBe(false);
   });
+
+  it("lists Who's Watching profiles without a session", async () => {
+    const { app } = await start();
+    const res = await app.inject({ method: "GET", url: "/api/auth/profiles" });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { profiles: Array<{ name: string; kids?: boolean }> };
+    expect(body.profiles.length).toBeGreaterThanOrEqual(2);
+    expect(body.profiles.some((p) => p.kids)).toBe(true);
+  });
 });

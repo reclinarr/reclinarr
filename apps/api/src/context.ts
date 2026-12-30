@@ -15,7 +15,9 @@ import { SessionService } from "./services/session.js";
 import { PlaybackResolver } from "./services/playback-resolver.js";
 import { AcquisitionManager } from "./services/acquisition-manager.js";
 import { LiveFavouritesStore } from "./services/live-favourites.js";
+import { ContinueWatchingHideStore } from "./services/continue-watching-hide.js";
 import { MyListStore } from "./services/my-list.js";
+import { AlertsStore } from "./services/alerts.js";
 import { PreferencesStore } from "./services/preferences.js";
 import { CacheManager } from "./services/cache-manager.js";
 import { IptvConnectionManager } from "./services/iptv-connection-manager.js";
@@ -40,6 +42,8 @@ export interface AppContext {
   acquisitions: AcquisitionManager;
   liveFavourites: LiveFavouritesStore;
   myList: MyListStore;
+  alerts: AlertsStore;
+  continueWatchingHide: ContinueWatchingHideStore;
   preferences: PreferencesStore;
   cacheManager: CacheManager;
   iptvConnections: IptvConnectionManager;
@@ -138,6 +142,8 @@ export function createAppContext(config: AppConfig): AppContext {
   const providers: MediaProvider[] = [jellyfin, seerr, dispatcharr, bazarr];
   const liveFavourites = new LiveFavouritesStore(db);
   const myList = new MyListStore(db);
+  const alerts = new AlertsStore(db);
+  const continueWatchingHide = new ContinueWatchingHideStore(db);
   const preferences = new PreferencesStore(db);
   const cacheManager = new CacheManager(db, {
     maxBytes: config.RECLINARR_CACHE_MAX_BYTES,
@@ -216,6 +222,8 @@ export function createAppContext(config: AppConfig): AppContext {
     acquisitions,
     liveFavourites,
     myList,
+    alerts,
+    continueWatchingHide,
     preferences,
     cacheManager,
     iptvConnections,

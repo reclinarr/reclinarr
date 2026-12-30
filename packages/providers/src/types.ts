@@ -30,6 +30,10 @@ export interface LibraryProvider extends MediaProvider {
   ): Promise<Media | null>;
   /** Episode rows for a Jellyfin series item id (SxxExx). */
   listEpisodesForSeries?(userContext: UserContext, seriesItemId: string): Promise<Media[]>;
+  /** TMDb identity of every playable movie and series the user can see. */
+  listLibraryTitles(
+    userContext: UserContext,
+  ): Promise<Array<{ mediaType: "movie" | "tv"; tmdbId: number }>>;
   /** Browse library movies/series (paginated). */
   listLibrary?(
     userContext: UserContext,
@@ -86,6 +90,10 @@ export interface DiscoveryProvider extends MediaProvider {
   discoverTrending(opts?: { page?: number; mediaType?: "movie" | "tv" }): Promise<Media[]>;
   discoverMovies?(opts?: { page?: number; genreId?: number }): Promise<Media[]>;
   discoverTv?(opts?: { page?: number; genreId?: number }): Promise<Media[]>;
+  /** Seerr `/discover/movies/upcoming` — Coming Soon movies. */
+  discoverUpcomingMovies?(opts?: { page?: number }): Promise<Media[]>;
+  /** Seerr `/discover/tv/upcoming` — Coming Soon series. */
+  discoverUpcomingTv?(opts?: { page?: number }): Promise<Media[]>;
   search(query: string, opts?: { page?: number }): Promise<Media[]>;
   getDetails?(mediaType: "movie" | "tv", tmdbId: number): Promise<Media | null>;
   /** Similar / related titles (More Like This). */

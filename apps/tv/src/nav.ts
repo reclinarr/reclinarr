@@ -28,10 +28,12 @@ export type MainTabParamList = {
 export type RootStackParamList = {
   Boot: undefined;
   Server: { change?: boolean } | undefined;
+  Profiles: undefined;
   Login: undefined;
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   Search: undefined;
   Downloads: undefined;
+  MyList: undefined;
   Requests: undefined;
   Settings: undefined;
   Details: DetailsParams;
