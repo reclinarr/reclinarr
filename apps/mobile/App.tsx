@@ -20,6 +20,7 @@ import {
 } from "./src/TabIcons";
 import { ServerScreen } from "./src/screens/ServerScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { ProfilesScreen } from "./src/screens/ProfilesScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { CatalogScreen } from "./src/screens/CatalogScreen";
 import { SearchScreen } from "./src/screens/SearchScreen";
@@ -27,6 +28,7 @@ import { DetailsScreen } from "./src/screens/DetailsScreen";
 import { LiveScreen } from "./src/screens/LiveScreen";
 import { DownloadsScreen } from "./src/screens/DownloadsScreen";
 import { OfflineDownloadsScreen } from "./src/screens/OfflineDownloadsScreen";
+import { MyListScreen } from "./src/screens/MyListScreen";
 import { RequestsScreen } from "./src/screens/RequestsScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { PlayerScreen } from "./src/screens/PlayerScreen";
@@ -64,7 +66,7 @@ function BootScreen() {
           void syncPreferences().catch((err) => console.error("[preferences] sync failed", err));
           if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Main" }] });
         } catch {
-          if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+          if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
         }
       } catch {
         if (!cancelled) navigation.reset({ index: 0, routes: [{ name: "Server" }] });
@@ -93,7 +95,7 @@ function withUser(Screen: (props: { username: string }) => JSX.Element) {
     useEffect(() => {
       // Only bounce the focused screen — a refetch 401 under Player must not wipe the stack.
       if (focused && session.isError && !session.data && !session.isFetching) {
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
       }
     }, [focused, navigation, session.isError, session.data, session.isFetching]);
     useEffect(() => {
@@ -133,6 +135,7 @@ const Search = withUser(SearchScreen);
 const Live = withUser(LiveScreen);
 const Downloads = withUser(DownloadsScreen);
 const OfflineDownloads = withUser((_p) => <OfflineDownloadsScreen />);
+const MyList = withUser(MyListScreen);
 const Requests = withUser(RequestsScreen);
 const Details = withUser((_p) => <DetailsScreen />);
 
@@ -235,11 +238,13 @@ export function App() {
           >
             <Stack.Screen name="Boot" component={BootScreen} options={{ animation: "fade" }} />
             <Stack.Screen name="Server" component={ServerScreen} />
+            <Stack.Screen name="Profiles" component={ProfilesScreen} />
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Details" component={Details} />
             <Stack.Screen name="Downloads" component={Downloads} />
             <Stack.Screen name="OfflineDownloads" component={OfflineDownloads} />
+            <Stack.Screen name="MyList" component={MyList} />
             <Stack.Screen name="Requests" component={Requests} />
             <Stack.Screen name="Profile" component={ProfileScreen} />
             <Stack.Screen name="Player" component={PlayerScreen} />

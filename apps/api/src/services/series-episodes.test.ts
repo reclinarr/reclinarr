@@ -180,6 +180,48 @@ describe("mergeSeriesEpisodes", () => {
       items[1]?.availability.find((a) => a.provider === "dispatcharr")?.canPlay,
     ).toBe(false);
   });
+  it("keeps per-episode Seerr download progress when Jellyfin has not indexed yet", () => {
+    const { items } = mergeSeriesEpisodes(5920, {
+      guide: [
+        episode({
+          season: 1,
+          episode: 3,
+          title: "Downloading",
+          availability: [
+            {
+              provider: "seerr",
+              requestable: false,
+              mediaStatus: "PROCESSING",
+              downloadProgress: { totalBytes: 2000, bytesLeft: 500 },
+            },
+          ],
+        }),
+        episode({
+          season: 1,
+          episode: 4,
+          title: "Queued sibling",
+          availability: [
+            {
+              provider: "seerr",
+              requestable: false,
+              mediaStatus: "PROCESSING",
+              downloadProgress: { totalBytes: 1000, bytesLeft: 1000 },
+            },
+          ],
+        }),
+      ],
+      jellyfin: [],
+      iptv: [],
+    });
+    expect(items[0]?.preferredAction).toBe("NONE");
+    expect(items[0]?.availability.find((a) => a.provider === "seerr")).toMatchObject({
+      downloadProgress: { totalBytes: 2000, bytesLeft: 500 },
+    });
+    expect(items[1]?.availability.find((a) => a.provider === "seerr")).toMatchObject({
+      downloadProgress: { totalBytes: 1000, bytesLeft: 1000 },
+    });
+  });
+
   it("keeps Jellyfin's played flag on episodes never started in Reclinarr", () => {
     const { items } = mergeSeriesEpisodes(5920, {
       guide: [

@@ -189,10 +189,19 @@ export function mapMediaInfoToRequestAvailability(
   };
 }
 
-function mapDownloadProgress(
+/** Sum Radarr/Sonarr queue byte totals. Optionally keep only one SxxExx. */
+export function mapDownloadProgress(
   items: SeerrMediaInfo["downloadStatus"],
+  episode?: { seasonNumber: number; episodeNumber: number },
 ): RequestAvailability["downloadProgress"] {
-  const sized = (items ?? []).filter((item) => typeof item.size === "number" && item.size > 0);
+  const sized = (items ?? []).filter((item) => {
+    if (typeof item.size !== "number" || item.size <= 0) return false;
+    if (!episode) return true;
+    return (
+      item.episode?.seasonNumber === episode.seasonNumber &&
+      item.episode?.episodeNumber === episode.episodeNumber
+    );
+  });
   if (!sized.length) return undefined;
   let totalBytes = 0;
   let bytesLeft = 0;
@@ -240,6 +249,12 @@ export function mapSearchResultToMedia(result: SeerrSearchResult): Media | null 
       overview: result.overview ?? undefined,
       posterUrl: tmdbImageUrl(result.posterPath, "w500"),
       backdropUrl: tmdbImageUrl(result.backdropPath, "w1280"),
+      ...(result.mediaType === "movie" && result.releaseDate
+        ? { releaseDate: result.releaseDate }
+        : {}),
+      ...(result.mediaType === "tv" && result.firstAirDate
+        ? { airDate: result.firstAirDate }
+        : {}),
     },
     availability,
     preferredAction: resolvePreferredAction(availability),
@@ -266,6 +281,7 @@ export function mapMovieDetailsToMedia(details: SeerrMovieDetails): Media {
       posterUrl: tmdbImageUrl(details.posterPath, "w500"),
       backdropUrl: tmdbImageUrl(details.backdropPath, "w1280"),
       runtimeMinutes: details.runtime ?? undefined,
+      ...(details.releaseDate ? { releaseDate: details.releaseDate } : {}),
       ...extras,
       ...trailer,
     },
@@ -295,6 +311,7 @@ export function mapTvDetailsToMedia(details: SeerrTvDetails): Media {
       backdropUrl: tmdbImageUrl(details.backdropPath, "w1280"),
       runtimeMinutes: details.episodeRunTime?.find((n) => n > 0),
       seriesStatus: details.status || undefined,
+      ...(details.firstAirDate ? { airDate: details.firstAirDate } : {}),
       ...extras,
       ...trailer,
     },
@@ -309,17 +326,42 @@ export function mapSeerrEpisodeToMedia(
   seriesTmdbId: number,
   seasonNumber: number,
   seasonStatus?: number,
+  /** Series-level Sonarr queue from Seerr mediaInfo.downloadStatus. */
+  seriesDownloadStatus?: SeerrMediaInfo["downloadStatus"],
 ): Media {
+  const resolvedSeason = episode.seasonNumber ?? seasonNumber;
+  const episodeNumber = episode.episodeNumber;
+  const episodeProgress = mapDownloadProgress(seriesDownloadStatus, {
+    seasonNumber: resolvedSeason,
+    episodeNumber,
+  });
+  // Prefer episode queue progress; otherwise inherit season request/media status.
+  // Season PARTIALLY_AVAILABLE is not episode-specific — keep those rows as
+  // PROCESSING so undownloaded episodes do not flash "Almost ready".
+  const inheritedSeasonStatus =
+    seasonStatus === SeerrMediaStatus.PARTIALLY_AVAILABLE
+      ? SeerrMediaStatus.PROCESSING
+      : seasonStatus;
   const seerrAvail = mapMediaInfoToRequestAvailability(
-    seasonStatus != null ? { status: seasonStatus } : null,
+    episodeProgress
+      ? {
+          status: SeerrMediaStatus.PROCESSING,
+          downloadStatus: seriesDownloadStatus?.filter(
+            (item) =>
+              item.episode?.seasonNumber === resolvedSeason &&
+              item.episode?.episodeNumber === episodeNumber,
+          ),
+        }
+      : inheritedSeasonStatus != null
+        ? { status: inheritedSeasonStatus }
+        : null,
   );
   const availability = [seerrAvail];
-  const episodeNumber = episode.episodeNumber;
   return {
     identity: {
       tmdbId: seriesTmdbId,
       mediaType: "episode",
-      seasonNumber: episode.seasonNumber ?? seasonNumber,
+      seasonNumber: resolvedSeason,
       episodeNumber,
     },
     metadata: {

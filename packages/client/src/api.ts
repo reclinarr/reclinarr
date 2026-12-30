@@ -11,6 +11,7 @@ import type {
   PlaybackSource,
   SubtitleTrack,
   VideoQuality,
+  WatchProfile,
 } from "@reclinarr/shared";
 import {
   POSTHOG_PROJECT_KEY,
@@ -81,14 +82,18 @@ export const TELEMETRY_FEATURES = [
   "offline_download",
   "my_list_add",
   "my_list_remove",
+  "continue_watching_remove",
   "live_favourite",
   "live_tune",
   "live_zap",
   "subtitle_change",
   "audio_language_change",
   "video_quality_change",
+  "skip_intro",
+  "skip_recap",
   "next_episode",
   "autoplay_next",
+  "profile_switch",
 ] as const;
 export type TelemetryFeature = (typeof TELEMETRY_FEATURES)[number];
 // Mirrors posthog-js session rotation so web, native and server events agree on session length.
@@ -226,6 +231,9 @@ function telemetryOperation(path: string): string | null {
   if (pathname.startsWith("/api/images/")) return "artwork";
   if (pathname.startsWith("/api/acquisitions")) return "acquisitions";
   if (pathname.startsWith("/api/requests") || pathname === "/api/request") return "requests";
+  if (pathname.startsWith("/api/notifications") || pathname.startsWith("/api/reminders")) {
+    return "notifications";
+  }
   return null;
 }
 
@@ -582,6 +590,10 @@ export class ReclinarrClient {
     }
   }
 
+  listProfiles() {
+    return this.request<{ profiles: WatchProfile[] }>("/api/auth/profiles");
+  }
+
   async login(input: {
     username: string;
     password: string;
@@ -733,6 +745,18 @@ export class ReclinarrClient {
     return result;
   }
 
+  async removeFromContinueWatching(identity: MediaIdentity & { title?: string; posterUrl?: string }) {
+    const result = await this.request<{ ok: true; hidden: true; items: string[] }>(
+      "/api/continue-watching/remove",
+      {
+        method: "POST",
+        body: JSON.stringify(identity),
+      },
+    );
+    this.trackFeature("continue_watching_remove");
+    return result;
+  }
+
   adminServices() {
     return this.request<AdminServicesResponse>("/api/admin/services");
   }
@@ -799,6 +823,11 @@ export class ReclinarrClient {
     return this.request<{ items: Media[] }>(`/api/discover/tv?${qs}`);
   }
 
+  discoverUpcoming(page = 1) {
+    const qs = new URLSearchParams({ page: String(page) });
+    return this.request<{ items: Media[] }>(`/api/discover/upcoming?${qs}`);
+  }
+
   catalogRails(mediaType: "movie" | "tv", opts?: { search?: string }) {
     const qs = new URLSearchParams();
     if (opts?.search) qs.set("search", opts.search);
@@ -824,6 +853,68 @@ export class ReclinarrClient {
         identity,
         seasons: opts?.seasons,
         is4k: opts?.is4k,
+      }),
+    });
+    this.trackFeature("request");
+    return result;
+  }
+
+  listNotifications() {
+    return this.request<{
+      items: Array<{
+        key: string;
+        kind: "ready";
+        mediaType: "movie" | "tv";
+        tmdbId: number;
+        title: string;
+        posterUrl?: string;
+        createdAt?: string;
+        fromReminder: boolean;
+      }>;
+      unreadCount: number;
+      reminders: Array<{
+        mediaType: "movie" | "tv";
+        tmdbId: number;
+        title: string;
+        posterUrl?: string;
+        createdAt: string;
+      }>;
+    }>("/api/notifications");
+  }
+
+  markNotificationsSeen(keys: string[]) {
+    return this.request<{ ok: true; seenReadyKeys: string[] }>("/api/notifications/seen", {
+      method: "POST",
+      body: JSON.stringify({ keys }),
+    });
+  }
+
+  reminderHas(type: "movie" | "tv", tmdbId: number) {
+    return this.request<{ onList: boolean }>(
+      `/api/reminders/has?mediaType=${encodeURIComponent(type)}&tmdbId=${tmdbId}`,
+    );
+  }
+
+  /** Coming Soon Remind Me — Seerr request (when needed) + local reminder for ready alerts. */
+  async toggleReminder(type: "movie" | "tv", tmdbId: number, opts?: { removeOnly?: boolean }) {
+    const result = await this.request<{
+      ok: true;
+      onList: boolean;
+      reminders: Array<{
+        mediaType: "movie" | "tv";
+        tmdbId: number;
+        title: string;
+        posterUrl?: string;
+        createdAt: string;
+      }>;
+      media: Media | null;
+      requested?: boolean;
+    }>("/api/reminders/toggle", {
+      method: "POST",
+      body: JSON.stringify({
+        mediaType: type,
+        tmdbId,
+        ...(opts?.removeOnly ? { removeOnly: true } : {}),
       }),
     });
     this.trackFeature("request");
@@ -1293,6 +1384,10 @@ export function trackFeature(feature: TelemetryFeature): void {
   trackTelemetry("client.feature_used", { feature });
 }
 
+export function listProfiles() {
+  return getClient().listProfiles();
+}
+
 export function login(input: {
   username: string;
   password: string;
@@ -1354,6 +1449,12 @@ export function toggleMyList(type: "movie" | "tv", tmdbId: number) {
   return getClient().toggleMyList(type, tmdbId);
 }
 
+export function removeFromContinueWatching(
+  identity: Parameters<ReclinarrClient["removeFromContinueWatching"]>[0],
+) {
+  return getClient().removeFromContinueWatching(identity);
+}
+
 export function adminServices() {
   return getClient().adminServices();
 }
@@ -1382,6 +1483,10 @@ export function discoverTv(page = 1, opts?: { genreId?: number }) {
   return getClient().discoverTv(page, opts);
 }
 
+export function discoverUpcoming(page = 1) {
+  return getClient().discoverUpcoming(page);
+}
+
 export function catalogRails(mediaType: "movie" | "tv", opts?: { search?: string }) {
   return getClient().catalogRails(mediaType, opts);
 }
@@ -1395,6 +1500,26 @@ export function requestMedia(
   opts?: { seasons?: number[] | "all"; is4k?: boolean },
 ) {
   return getClient().requestMedia(identity, opts);
+}
+
+export function listNotifications() {
+  return getClient().listNotifications();
+}
+
+export function markNotificationsSeen(keys: string[]) {
+  return getClient().markNotificationsSeen(keys);
+}
+
+export function reminderHas(type: "movie" | "tv", tmdbId: number) {
+  return getClient().reminderHas(type, tmdbId);
+}
+
+export function toggleReminder(
+  type: "movie" | "tv",
+  tmdbId: number,
+  opts?: { removeOnly?: boolean },
+) {
+  return getClient().toggleReminder(type, tmdbId, opts);
 }
 
 export function startAcquisition(

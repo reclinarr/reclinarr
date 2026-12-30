@@ -23,7 +23,11 @@ export type ScreenNav = {
   openPlayer: (params: PlayNavParams) => void;
   goBack?: () => void;
   openServer?: (opts?: { change?: boolean }) => void;
+  /** Dedicated My List management page (web/mobile/TV). */
+  openMyList?: () => void;
   resetToLogin?: () => void;
+  /** Who's Watching profile picker (after logout / at boot). */
+  resetToProfiles?: () => void;
   resetToMain?: () => void;
 };
 

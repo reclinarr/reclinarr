@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import {
+  Alert,
   Animated,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
+  type TextStyle,
   type ViewStyle,
   type ViewInstance,
 } from "react-native";
@@ -22,7 +24,7 @@ import {
 } from "@reclinarr/client";
 import { Artwork } from "./Artwork.js";
 import { isTvFocused, useTvFocusAllowed } from "./focus.js";
-import { ChevronDownIcon, DownloadIcon, PlayIcon } from "./icons.js";
+import { ChevronDownIcon, CloseIcon, DownloadIcon, PlayIcon } from "./icons.js";
 import type { NativeLayout } from "./layout.js";
 import { AccentFill } from "./AccentFill.js";
 import { colors } from "./theme.js";
@@ -113,6 +115,8 @@ export type PosterCardProps = {
   variant?: "caption" | "hover" | "focus";
   /** 1–10 rank badge for Top 10 rails. */
   rank?: number;
+  /** Netflix-style remove from Continue Watching. */
+  onRemoveFromContinueWatching?: () => void;
 };
 
 export function PosterCard({
@@ -131,7 +135,23 @@ export function PosterCard({
   borderRadius = 6,
   variant = "caption",
   rank,
+  onRemoveFromContinueWatching,
 }: PosterCardProps) {
+  function confirmRemoveFromContinueWatching() {
+    if (!onRemoveFromContinueWatching) return;
+    if (Platform.OS === "web") {
+      onRemoveFromContinueWatching();
+      return;
+    }
+    Alert.alert("Remove from Continue Watching?", media.metadata.title, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => onRemoveFromContinueWatching(),
+      },
+    ]);
+  }
   const focusAllowed = useTvFocusAllowed();
   const preferFocus = focusAllowed ? hasTVPreferredFocus : undefined;
   const backdrop = media.metadata.backdropUrl;
@@ -294,6 +314,12 @@ export function PosterCard({
     }).start();
   }, [focused, focusStage, focusScale]);
 
+  const titleLabel =
+    rank != null ? `${rank}. ${media.metadata.title}` : media.metadata.title;
+  const a11yLabel = onRemoveFromContinueWatching
+    ? `${titleLabel}. Long press to remove from Continue Watching`
+    : titleLabel;
+
   if (focusStage) {
     return (
       <View
@@ -301,12 +327,19 @@ export function PosterCard({
           width: w,
           height: h,
           marginRight: layout.cardGap,
+          marginLeft: rank != null ? 18 : 0,
           zIndex: focused ? 20 : 0,
           alignItems: "center",
           justifyContent: "center",
           overflow: "visible",
+          position: "relative",
         }}
       >
+        {rank != null ? (
+          <View style={styles.rankBadge}>
+            <Text style={styles.rankText}>{rank}</Text>
+          </View>
+        ) : null}
         <Animated.View
           style={{
             width: w,
@@ -318,7 +351,7 @@ export function PosterCard({
           <Pressable
             ref={focusRef}
             accessibilityRole="button"
-            accessibilityLabel={media.metadata.title}
+            accessibilityLabel={a11yLabel}
             onPress={onPress}
             focusable={focusAllowed}
             hasTVPreferredFocus={preferFocus}
@@ -430,7 +463,7 @@ export function PosterCard({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={media.metadata.title}
+              accessibilityLabel={a11yLabel}
               onPress={onPress}
               style={{
                 width: hot ? pw : w,
@@ -482,6 +515,17 @@ export function PosterCard({
                       <Text style={styles.listMark}>{onListQuery.data?.onList ? "✓" : "+"}</Text>
                     </Pressable>
                   ) : null}
+                  {onRemoveFromContinueWatching ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      hitSlop={6}
+                      onPress={confirmRemoveFromContinueWatching}
+                      style={styles.infoCircle}
+                      accessibilityLabel={`Remove ${media.metadata.title} from Continue Watching`}
+                    >
+                      <CloseIcon color="#fff" size={14} />
+                    </Pressable>
+                  ) : null}
                   <View style={{ flex: 1 }} />
                   <Pressable
                     accessibilityRole="button"
@@ -507,12 +551,27 @@ export function PosterCard({
   }
 
   return (
-    <View style={{ width: w, marginRight: layout.cardGap, zIndex: focused ? 3 : 0 }}>
+    <View
+      style={{
+        width: w,
+        marginRight: layout.cardGap,
+        marginLeft: rank != null ? 18 : 0,
+        zIndex: focused ? 3 : 0,
+        position: "relative",
+      }}
+    >
+      {rank != null ? (
+        <View style={styles.rankBadge}>
+          <Text style={styles.rankText}>{rank}</Text>
+        </View>
+      ) : null}
       <Pressable
         ref={focusRef}
         accessibilityRole="button"
-        accessibilityLabel={media.metadata.title}
+        accessibilityLabel={a11yLabel}
         onPress={onPress}
+        onLongPress={onRemoveFromContinueWatching ? confirmRemoveFromContinueWatching : undefined}
+        delayLongPress={450}
         focusable={focusAllowed}
         hasTVPreferredFocus={preferFocus}
         onFocus={() => {
@@ -541,6 +600,11 @@ export function PosterCard({
           return (
             <>
               {renderArt(w, h, false)}
+              {on && onRemoveFromContinueWatching ? (
+                <View style={styles.focusRemoveHint} pointerEvents="none">
+                  <CloseIcon color="#fff" size={12} />
+                </View>
+              ) : null}
               {on ? (
                 <View style={[styles.focusRing, { width: w, height: h, borderRadius: radius }]} />
               ) : null}
@@ -592,6 +656,20 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     borderColor: colors.text,
     pointerEvents: "none",
+  },
+  focusRemoveHint: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
   },
   focusTitle: {
     position: "absolute",
@@ -671,19 +749,26 @@ const styles = StyleSheet.create({
   listMark: { color: "#fff", fontSize: 18, fontWeight: "700", lineHeight: 20 },
   rankBadge: {
     position: "absolute",
-    left: -4,
-    bottom: 4,
+    left: -14,
+    bottom: 0,
     zIndex: 2,
-    minWidth: 36,
-    paddingHorizontal: 4,
+    minWidth: 40,
+    paddingHorizontal: 2,
     pointerEvents: "none",
   },
   rankText: {
     color: "#fff",
-    fontSize: 48,
+    fontSize: 56,
     fontWeight: "900",
-    lineHeight: 48,
+    lineHeight: 56,
+    letterSpacing: -2,
     ...textShadowStyle(0, 2, 8, "rgba(0,0,0,0.9)"),
+    ...(Platform.OS === "web"
+      ? ({
+          WebkitTextStroke: "1.5px rgba(0,0,0,0.9)",
+          paintOrder: "stroke fill",
+        } as TextStyle)
+      : null),
   },
   panelTitle: { color: "#fff", fontSize: 14, fontWeight: "700" },
   panelMeta: { color: "#fff", fontSize: 12, fontWeight: "600", marginTop: 6 },

@@ -5,9 +5,11 @@ import type {
   PlaybackSource,
   ProviderHealth,
   VideoQuality,
+  WatchProfile,
 } from "@reclinarr/shared";
 import {
   availableVideoQualities,
+  isKidsParentalRating,
   pickAudioTrackIndex,
   ProviderError,
   resolveSessionQuality,
@@ -28,11 +30,14 @@ import {
   JellyfinAuthResultSchema,
   JellyfinItemSchema,
   JellyfinItemsResponseSchema,
+  JellyfinMediaSegmentsResponseSchema,
   JellyfinPlaybackInfoSchema,
+  JellyfinPublicUsersSchema,
   JellyfinSystemInfoSchema,
   JellyfinUserPolicySchema,
   type JellyfinItem,
 } from "./schemas.js";
+import { resolveSkipMarkers } from "./skip-markers.js";
 
 export interface JellyfinProviderOptions {
   baseUrl: string;
@@ -119,6 +124,25 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       accessToken: data.AccessToken,
       serverId: data.ServerId,
     };
+  }
+
+  /**
+   * Users shown on Jellyfin's public login screen — mapped to Who's Watching tiles.
+   * Disabled users are omitted.
+   */
+  async listPublicUsers(): Promise<WatchProfile[]> {
+    const { data } = await this.httpFor().request("GET", "/Users/Public", {
+      schema: JellyfinPublicUsersSchema,
+    });
+    return data
+      .filter((user) => user.Policy?.IsDisabled !== true)
+      .map((user) => ({
+        id: user.Id,
+        name: user.Name,
+        hasPassword: Boolean(user.HasPassword),
+        kids: isKidsParentalRating(user.Policy?.MaxParentalRating ?? undefined),
+        ...(user.PrimaryImageTag ? { primaryImageTag: user.PrimaryImageTag } : {}),
+      }));
   }
 
   async isAdministrator(ctx: UserContext): Promise<boolean> {
@@ -311,6 +335,29 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       items: (data.Items ?? []).map((item) => this.toMedia(item)),
       total: data.TotalRecordCount ?? data.Items?.length ?? 0,
     };
+  }
+
+  async listLibraryTitles(
+    userContext: UserContext,
+  ): Promise<Array<{ mediaType: "movie" | "tv"; tmdbId: number }>> {
+    const { data } = await this.httpFor(userContext).request("GET", "/Items", {
+      query: {
+        Recursive: true,
+        userId: userContext.jellyfinUserId,
+        IncludeItemTypes: "Movie,Series",
+        // Whole library in one call, so ask only for what identifies a playable title.
+        Fields: "ProviderIds,Path",
+        EnableImages: false,
+        EnableUserData: false,
+        EnableTotalRecordCount: false,
+      },
+      schema: JellyfinItemsResponseSchema,
+    });
+    return (data.Items ?? []).flatMap((item) => {
+      const tmdbId = extractTmdbId(item);
+      if (tmdbId === undefined || !hasPlayableMedia(item)) return [];
+      return [{ mediaType: item.Type === "Series" ? ("tv" as const) : ("movie" as const), tmdbId }];
+    });
   }
 
   async listEpisodesForSeries(userContext: UserContext, seriesItemId: string): Promise<Media[]> {
@@ -595,6 +642,7 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       sourceHeight,
       settingsMax,
     });
+    const skipMarkers = await this.loadSkipMarkers(userContext, itemId);
 
     if (forOffline && isHls) {
       throw new ProviderError("This title only offers HLS — offline download needs a progressive file", {
@@ -623,11 +671,56 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       ...(durationSeconds != null && durationSeconds > 0 ? { durationSeconds } : {}),
       audioTracks,
       subtitles,
+      ...(skipMarkers.length ? { skipMarkers } : {}),
       ...(sourceHeight != null ? { sourceHeight } : {}),
       ...(sourceBitrate != null ? { sourceBitrate } : {}),
       selectedQuality,
       availableQualities,
     };
+  }
+
+  /**
+   * Load Skip Intro / Skip Recap ranges from Jellyfin MediaSegments (preferred)
+   * or chapter markers (Intro Skipper / named chapters) when segments are absent.
+   */
+  private async loadSkipMarkers(
+    userContext: UserContext,
+    itemId: string,
+  ): Promise<ReturnType<typeof resolveSkipMarkers>> {
+    const http = this.httpFor(userContext);
+    let segments: Array<{ Type?: string | null; StartTicks?: number | null; EndTicks?: number | null }> =
+      [];
+    try {
+      // No schema on the wire call — 404 bodies and older array payloads vary.
+      const { data, status } = await http.request<unknown>(
+        "GET",
+        `/MediaSegments/${encodeURIComponent(itemId)}`,
+        { allowStatuses: [404] },
+      );
+      if (status !== 404) {
+        const parsed = JellyfinMediaSegmentsResponseSchema.safeParse(data);
+        if (parsed.success) segments = parsed.data.Items ?? [];
+        else if (Array.isArray(data)) segments = data as typeof segments;
+      }
+    } catch {
+      // Older servers / missing MediaSegments — fall through to chapters.
+    }
+
+    let chapters: JellyfinItem["Chapters"];
+    try {
+      const { data } = await http.request("GET", `/Items/${encodeURIComponent(itemId)}`, {
+        query: {
+          userId: userContext.jellyfinUserId,
+          Fields: "Chapters",
+        },
+        schema: JellyfinItemSchema,
+      });
+      chapters = data.Chapters ?? [];
+    } catch {
+      chapters = [];
+    }
+
+    return resolveSkipMarkers({ segments, chapters });
   }
 
   async reportProgress(
@@ -698,6 +791,35 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       );
     } catch {
       /* ignore — Continue Watching may lag until the next successful write */
+    }
+  }
+
+  /**
+   * Best-effort hide from Jellyfin Continue Watching without wiping progress.
+   * Tries Emby-compatible HideFromResume, then newer ResumeOverride; ignores
+   * servers that lack both. Reclinarr still persists its own CW denylist.
+   */
+  async hideFromContinueWatching(userContext: UserContext, itemId: string): Promise<boolean> {
+    const http = this.httpFor(userContext);
+    const userId = encodeURIComponent(userContext.jellyfinUserId);
+    const id = encodeURIComponent(itemId);
+    try {
+      await http.request("POST", `/Users/${userId}/Items/${id}/HideFromResume`, {
+        query: { Hide: true },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      /* try newer override route */
+    }
+    try {
+      await http.request("POST", `/UserItems/${id}/ResumeOverride`, {
+        query: { userId: userContext.jellyfinUserId },
+        allowStatuses: [200, 204],
+      });
+      return true;
+    } catch {
+      return false;
     }
   }
 

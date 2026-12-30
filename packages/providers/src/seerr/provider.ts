@@ -129,6 +129,22 @@ export class SeerrProvider implements DiscoveryProvider, RequestProvider {
     return this.mapResults(data.results ?? []);
   }
 
+  async discoverUpcomingMovies(opts?: { page?: number }): Promise<Media[]> {
+    const { data } = await this.http().request("GET", "/api/v1/discover/movies/upcoming", {
+      query: { page: opts?.page ?? 1 },
+      schema: SeerrResultsPageSchema,
+    });
+    return this.mapResults(data.results ?? []);
+  }
+
+  async discoverUpcomingTv(opts?: { page?: number }): Promise<Media[]> {
+    const { data } = await this.http().request("GET", "/api/v1/discover/tv/upcoming", {
+      query: { page: opts?.page ?? 1 },
+      schema: SeerrResultsPageSchema,
+    });
+    return this.mapResults(data.results ?? []);
+  }
+
   async search(query: string, opts?: { page?: number }): Promise<Media[]> {
     const q = query.trim();
     if (!q) return [];
@@ -208,6 +224,8 @@ export class SeerrProvider implements DiscoveryProvider, RequestProvider {
       if (season.status != null) seasonStatus.set(season.seasonNumber, season.status);
     }
     const seriesStatus = data.mediaInfo?.status;
+    // Sonarr queue rows on the series mediaInfo include per-episode S/E.
+    const seriesDownloadStatus = data.mediaInfo?.downloadStatus;
 
     const lists = await mapPool(seasonNumbers, 4, async (seasonNumber) => {
       try {
@@ -218,7 +236,7 @@ export class SeerrProvider implements DiscoveryProvider, RequestProvider {
         );
         const status = seasonStatus.get(seasonNumber) ?? seriesStatus;
         return (season.episodes ?? []).map((episode) =>
-          mapSeerrEpisodeToMedia(episode, tmdbId, seasonNumber, status),
+          mapSeerrEpisodeToMedia(episode, tmdbId, seasonNumber, status, seriesDownloadStatus),
         );
       } catch {
         return [];

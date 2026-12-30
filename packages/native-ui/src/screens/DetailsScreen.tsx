@@ -51,7 +51,7 @@ import { Artwork } from "../Artwork.js";
 import { Button, PillButton } from "../Button.js";
 import { isTvFocused, usePreferredFocusOnce } from "../focus.js";
 import { HScroll } from "../HScroll.js";
-import { useIsDemoUser, useMediaRequest } from "../hooks/useMediaRequest.js";
+import { invalidateRequestLists, useIsDemoUser, useMediaRequest } from "../hooks/useMediaRequest.js";
 import { acquisitionProgressPercent, matchAcquisition, useTitleDownload } from "../hooks/useTitleDownload.js";
 import { useIptvEnabled } from "../IptvSettings.js";
 import { CheckIcon, DownloadIcon, PlayIcon } from "../icons.js";
@@ -281,7 +281,13 @@ function watchProgressFraction(item: {
   return undefined;
 }
 
-type EpisodeDownloadKind = "acquire" | "request" | "pending" | "ready" | "downloading";
+type EpisodeDownloadKind =
+  | "acquire"
+  | "request"
+  | "pending"
+  | "almost"
+  | "ready"
+  | "downloading";
 
 function cacheProgressPercent(
   availability: EpisodeListItem["availability"] | Media["availability"],
@@ -332,11 +338,13 @@ function episodeDownloadKind(
   if (seerr?.provider === "seerr" && seerr.downloadProgress) {
     return "downloading";
   }
+  if (seerr?.mediaStatus === "AVAILABLE" || seerr?.mediaStatus === "PARTIALLY_AVAILABLE") {
+    // Seerr says the file landed; Jellyfin has not indexed this episode yet.
+    return "almost";
+  }
   if (
     seerr?.mediaStatus === "PENDING" ||
     seerr?.mediaStatus === "PROCESSING" ||
-    seerr?.mediaStatus === "AVAILABLE" ||
-    seerr?.mediaStatus === "PARTIALLY_AVAILABLE" ||
     seerr?.requestStatus === "PENDING" ||
     seerr?.requestStatus === "APPROVED"
   ) {
@@ -416,19 +424,22 @@ function EpisodeDownloadButton({
   onPress: () => void;
 }) {
   const downloading = busy || kind === "downloading";
-  const disabled = downloading || kind === "ready" || kind === "pending";
+  const waiting = kind === "pending" || kind === "almost";
+  const disabled = downloading || kind === "ready" || waiting;
   const label =
     kind === "ready"
       ? "Ready to play"
-      : kind === "pending"
-        ? "Requested"
-        : downloading
-          ? progressPercent != null
-            ? `Downloading ${progressPercent}%`
-            : "Downloading"
-          : kind === "acquire"
-            ? "Cache"
-            : "Request";
+      : kind === "almost"
+        ? "Almost ready"
+        : kind === "pending"
+          ? "Requested"
+          : downloading
+            ? progressPercent != null
+              ? `Downloading ${progressPercent}%`
+              : "Downloading"
+            : kind === "acquire"
+              ? "Cache"
+              : "Request";
   return (
     <Pressable
       onPress={onPress}
@@ -446,8 +457,10 @@ function EpisodeDownloadButton({
     >
       {downloading ? (
         <DownloadProgressRing percent={progressPercent} />
-      ) : kind === "ready" || kind === "pending" ? (
+      ) : kind === "ready" ? (
         <Text style={styles.epDownloadCheck}>✓</Text>
+      ) : waiting ? (
+        <DownloadProgressRing percent={kind === "almost" ? 99 : null} />
       ) : (
         <DownloadIcon color="#fff" size={22} />
       )}
@@ -659,12 +672,36 @@ export function DetailsScreen({
     queryKey: ["media", "tv", seriesTmdbId, "episodes"],
     queryFn: () => seriesEpisodes(seriesTmdbId!),
     enabled: Boolean(isTv && seriesTmdbId && !isEpisode),
-    // Series is on IPTV but its episode tree hadn't loaded yet (cold Dispatcharr fetch).
     refetchInterval: (query) => {
+      const items = query.state.data?.items ?? [];
+      // Seerr request → download % → Almost ready until Jellyfin marks the episode playable.
+      const seerrInFlight = items.some((ep) => {
+        if (ep.preferredAction === "PLAY_JELLYFIN" || ep.preferredAction === "PLAY_CACHE") {
+          return false;
+        }
+        const seerr = ep.availability.find((a) => a.provider === "seerr");
+        if (!seerr) return false;
+        if (seerr.downloadProgress) return true;
+        return (
+          seerr.mediaStatus === "PENDING" ||
+          seerr.mediaStatus === "PROCESSING" ||
+          seerr.mediaStatus === "AVAILABLE" ||
+          seerr.mediaStatus === "PARTIALLY_AVAILABLE" ||
+          seerr.requestStatus === "PENDING" ||
+          seerr.requestStatus === "APPROVED"
+        );
+      });
+      if (seerrInFlight) {
+        return items.some((ep) =>
+          ep.availability.some((a) => a.provider === "seerr" && a.downloadProgress),
+        )
+          ? 4_000
+          : 8_000;
+      }
+      // Series is on IPTV but its episode tree hadn't loaded yet (cold Dispatcharr fetch).
       const seriesOnIptv = media?.availability.some(
         (a) => a.provider === "dispatcharr" && a.canPlay,
       );
-      const items = query.state.data?.items ?? [];
       const episodesOnIptv = items.some((ep) =>
         ep.availability.some((a) => a.provider === "dispatcharr"),
       );
@@ -964,7 +1001,7 @@ export function DetailsScreen({
       void qc.invalidateQueries({ queryKey: ["media", "tv", seriesTmdbId, "episodes"] });
       void qc.invalidateQueries({ queryKey });
       void qc.invalidateQueries({ queryKey: ["acquisitions"] });
-      void qc.invalidateQueries({ queryKey: ["requests"] });
+      invalidateRequestLists(qc);
       void qc.invalidateQueries({ queryKey: ["media", "availability", availabilityType, availabilityTmdbId] });
     },
   });
@@ -1004,7 +1041,7 @@ export function DetailsScreen({
         queryKey: ["media", "availability", availabilityType, availabilityTmdbId],
       });
       void qc.invalidateQueries({ queryKey: ["acquisitions"] });
-      void qc.invalidateQueries({ queryKey: ["requests"] });
+      invalidateRequestLists(qc);
     },
   });
 
@@ -1375,6 +1412,18 @@ export function DetailsScreen({
           const playBlocked =
             !canPlayMedia(ep) || playEpisode.isPending || play.isPending;
           const isSelectedRow = selectedRowKey === `${ep.seasonNumber}:${ep.episodeNumber}`;
+          const seerrStatusHint =
+            dlKind === "downloading"
+              ? dlPct != null
+                ? `Downloading ${dlPct}%`
+                : "Downloading"
+              : dlKind === "almost"
+                ? "Almost ready"
+                : dlKind === "pending"
+                  ? "Requested"
+                  : dlKind === "ready"
+                    ? "Ready to play"
+                    : null;
           return (
             <View
               key={`${ep.seasonNumber}-${ep.episodeNumber}`}
@@ -1384,7 +1433,7 @@ export function DetailsScreen({
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Play episode ${ep.episodeNumber}: ${ep.title}`}
+                accessibilityLabel={`Episode ${ep.episodeNumber}: ${ep.title}${seerrStatusHint ? `, ${seerrStatusHint}` : ""}`}
                 accessibilityState={{ disabled: playBlocked }}
                 onPress={() => {
                   if (playBlocked) return;
@@ -1425,6 +1474,18 @@ export function DetailsScreen({
                         ) : null}
                         {runtime ? <Text style={styles.epRuntime}>{runtime}</Text> : null}
                       </View>
+                      {seerrStatusHint && dlKind !== "ready" ? (
+                        <Text
+                          style={[
+                            styles.epStatusHint,
+                            dlKind === "downloading" || dlKind === "almost"
+                              ? styles.epStatusHintActive
+                              : null,
+                          ]}
+                        >
+                          {seerrStatusHint}
+                        </Text>
+                      ) : null}
                       {ep.overview ? (
                         <Text style={styles.epOverview} numberOfLines={2}>
                           {ep.overview}
@@ -2176,4 +2237,6 @@ const styles = StyleSheet.create({
     paddingLeft: 2,
   },
   epOverview: { color: "#b3b3b3", fontSize: 13, lineHeight: 18, marginTop: 4 },
+  epStatusHint: { color: "#a3a3a3", fontSize: 12, fontWeight: "600", marginTop: 4 },
+  epStatusHintActive: { color: colors.accent },
 });

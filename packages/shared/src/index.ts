@@ -1,6 +1,7 @@
 export * from "./identity.js";
 export * from "./media.js";
 export * from "./playback.js";
+export * from "./skip-markers.js";
 export * from "./streaming-quality.js";
 export * from "./subtitles.js";
 export * from "./iptv-language.js";
@@ -11,3 +12,4 @@ export * from "./capabilities.js";
 export * from "./errors.js";
 export * from "./availability-resolver.js";
 export * from "./telemetry.js";
+export * from "./profiles.js";

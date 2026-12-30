@@ -78,11 +78,18 @@ OpenAPI docs that claim `6 = DELETED` are **wrong**. Map Reclinarr UI states fro
 
 Discover/search result `id` = TMDb ID. Details paths use TMDb IDs. Availability appears on `mediaInfo` when present.
 
+## Download progress (`mediaInfo.downloadStatus`)
+
+Live Radarr/Sonarr queue rows on movie/TV `mediaInfo`. Sonarr items include nested `episode.seasonNumber` / `episode.episodeNumber`. Reclinarr filters those rows when mapping series episode lists so each SxxExx gets its own % (title-level mapping still sums the whole queue).
+
+Season `mediaInfo.seasons[].status` is season-scoped — `PARTIALLY_AVAILABLE` is not episode-specific, so episode rows inherit `PROCESSING` unless that episode appears in `downloadStatus` or the season is fully `AVAILABLE`.
+
 ## Limitations
 
 - No dedicated `/popular` path — use discover defaults.
 - OpenAPI incomplete for `status4k` and some media fields.
 - API-key admin behaviour affects request UX design in Phase 3.
+- Season episode payloads do not carry per-episode media status; progress is inferred from the series queue + season status.
 
 ## Sources
 

@@ -7,14 +7,32 @@ export const JellyfinUserSchema = z
   })
   .passthrough();
 
-export const JellyfinUserPolicySchema = z
+export const JellyfinUserPolicyFieldsSchema = z
   .object({
-    Policy: z
-      .object({ IsAdministrator: z.boolean().optional(), IsDisabled: z.boolean().optional() })
-      .passthrough()
-      .optional(),
+    IsAdministrator: z.boolean().optional(),
+    IsDisabled: z.boolean().optional(),
+    MaxParentalRating: z.number().nullable().optional(),
   })
   .passthrough();
+
+export const JellyfinUserPolicySchema = z
+  .object({
+    Policy: JellyfinUserPolicyFieldsSchema.optional(),
+  })
+  .passthrough();
+
+/** `GET /Users/Public` — visible login-screen users. */
+export const JellyfinPublicUserSchema = z
+  .object({
+    Id: z.string(),
+    Name: z.string(),
+    HasPassword: z.boolean().optional(),
+    PrimaryImageTag: z.string().optional().nullable(),
+    Policy: JellyfinUserPolicyFieldsSchema.optional(),
+  })
+  .passthrough();
+
+export const JellyfinPublicUsersSchema = z.array(JellyfinPublicUserSchema);
 
 export const JellyfinAuthResultSchema = z
   .object({
@@ -72,11 +90,37 @@ export const JellyfinItemSchema = z
       .nullable(),
     ImageTags: z.record(z.string(), z.string()).optional().nullable(),
     BackdropImageTags: z.array(z.string()).optional().nullable(),
+    Chapters: z
+      .array(
+        z
+          .object({
+            StartPositionTicks: z.number().optional().nullable(),
+            Name: z.string().optional().nullable(),
+            MarkerType: z.string().optional().nullable(),
+          })
+          .passthrough(),
+      )
+      .optional()
+      .nullable(),
     UserData: JellyfinUserDataSchema,
   })
   .passthrough();
 
 export type JellyfinItem = z.infer<typeof JellyfinItemSchema>;
+
+export const JellyfinMediaSegmentSchema = z
+  .object({
+    Type: z.string().optional().nullable(),
+    StartTicks: z.number().optional().nullable(),
+    EndTicks: z.number().optional().nullable(),
+  })
+  .passthrough();
+
+export const JellyfinMediaSegmentsResponseSchema = z
+  .object({
+    Items: z.array(JellyfinMediaSegmentSchema).default([]),
+  })
+  .passthrough();
 
 export const JellyfinItemsResponseSchema = z
   .object({

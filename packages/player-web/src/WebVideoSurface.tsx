@@ -3,6 +3,13 @@ import { View, StyleSheet, type ViewInstance } from "react-native";
 import type { VideoSurfaceProps } from "@reclinarr/native-ui";
 import { absolutePlaybackUrl, attachWebPlayback } from "./attach.js";
 import { getClient, playbackMediaUrl, SESSION_HEADER, textSubtitles } from "@reclinarr/client";
+import {
+  castContentTypeForSource,
+  ensureCastFramework,
+  isCastSessionActive,
+  loadCastMedia,
+  subscribeCastState,
+} from "./chromecast.js";
 
 type WebKitVideo = HTMLVideoElement & {
   webkitShowPlaybackTargetPicker?: () => void;
@@ -28,6 +35,14 @@ export function WebVideoSurface(props: VideoSurfaceProps) {
   const handleRef = useRef<ReturnType<typeof attachWebPlayback> | null>(null);
   const airplayAvailable = useRef(false);
   const airplayListeners = useRef(new Set<() => void>());
+  const castAvailable = useRef(false);
+  const castListeners = useRef(new Set<() => void>());
+  const castMediaRef = useRef<{
+    contentUrl: string;
+    contentType: string;
+    title?: string;
+    startSeconds?: number;
+  } | null>(null);
   const transportCb = useRef(props.onTransportReady);
   transportCb.current = props.onTransportReady;
 
@@ -58,6 +73,9 @@ export function WebVideoSurface(props: VideoSurfaceProps) {
     const notifyAirPlay = () => {
       for (const fn of airplayListeners.current) fn();
     };
+    const notifyCast = () => {
+      for (const fn of castListeners.current) fn();
+    };
 
     const onAvailability = (event: Event) => {
       const availability = (event as Event & { availability?: string }).availability;
@@ -68,6 +86,22 @@ export function WebVideoSurface(props: VideoSurfaceProps) {
 
     video.addEventListener("webkitplaybacktargetavailabilitychanged", onAvailability);
     video.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", onWireless);
+
+    const unsubCast = subscribeCastState(() => {
+      notifyCast();
+      // Local playback yields to the Chromecast session.
+      if (isCastSessionActive()) {
+        try {
+          video.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+    });
+    void ensureCastFramework().then((ok) => {
+      castAvailable.current = ok;
+      notifyCast();
+    });
 
     const fsTarget = () => host.closest("[data-player-root]") ?? host;
 
@@ -106,9 +140,48 @@ export function WebVideoSurface(props: VideoSurfaceProps) {
           airplayListeners.current.delete(listener);
         };
       },
+      setCastMedia: (info) => {
+        const prev = castMediaRef.current;
+        castMediaRef.current = {
+          contentUrl: info.contentUrl ?? prev?.contentUrl ?? "",
+          contentType: info.contentType ?? prev?.contentType ?? "",
+          title: info.title ?? prev?.title,
+          startSeconds: info.startSeconds ?? prev?.startSeconds,
+        };
+        if (!castMediaRef.current.contentUrl || !castMediaRef.current.contentType) {
+          // Incomplete patch without a prior stream — ignore until attach sets URL.
+          if (!prev?.contentUrl) castMediaRef.current = null;
+        }
+        notifyCast();
+      },
+      showCastPicker: async () => {
+        const media = castMediaRef.current;
+        if (!media?.contentUrl || !media.contentType) return;
+        const started = await loadCastMedia({
+          ...media,
+          startSeconds: media.startSeconds ?? video.currentTime,
+        });
+        if (started) {
+          try {
+            video.pause();
+          } catch {
+            /* ignore */
+          }
+        }
+      },
+      isCastAvailable: () =>
+        castAvailable.current && Boolean(castMediaRef.current?.contentUrl && castMediaRef.current.contentType),
+      isCastActive: () => isCastSessionActive(),
+      onCastChange: (listener) => {
+        castListeners.current.add(listener);
+        return () => {
+          castListeners.current.delete(listener);
+        };
+      },
     });
 
     return () => {
+      unsubCast();
       video.removeEventListener("webkitplaybacktargetavailabilitychanged", onAvailability);
       video.removeEventListener("webkitcurrentplaybacktargetiswirelesschanged", onWireless);
       handleRef.current?.destroy();
@@ -268,6 +341,21 @@ export function WebVideoSurface(props: VideoSurfaceProps) {
       ...props.source,
       delivery: { ...props.source.delivery, url: playUrl },
     };
+    const castType = props.isLive
+      ? null
+      : castContentTypeForSource({
+          hls: source.hls,
+          mimeType: source.mimeType,
+          url: playUrl,
+        });
+    castMediaRef.current = castType
+      ? {
+          contentUrl: playUrl,
+          contentType: castType,
+          title: castMediaRef.current?.title,
+          startSeconds: props.startPositionSeconds ?? castMediaRef.current?.startSeconds,
+        }
+      : null;
     handleRef.current = attachWebPlayback(video, {
       source,
       paused: props.paused,

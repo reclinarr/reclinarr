@@ -9,6 +9,7 @@ import {
   Artwork,
   BrandLogo,
   colors,
+  NotificationsBell,
   openMedia,
   useIptvEnabled,
   useIsDemoUser,
@@ -24,6 +25,7 @@ const ALL_LINKS: Array<{ name: keyof RootStackParamList; label: string }> = [
   { name: "Home", label: "Home" },
   { name: "Movies", label: "Movies" },
   { name: "Series", label: "Series" },
+  { name: "MyList", label: "My List" },
   { name: "Live", label: "Live TV" },
 ];
 
@@ -86,7 +88,7 @@ export function WebChrome({
   const narrowSearchExpanded = narrowHeader && searchOpen;
   const searchOpenWidth = compactHeader ? 200 : 260;
 
-  async function signOut() {
+  async function switchProfile() {
     try {
       await logout();
     } catch {
@@ -95,7 +97,7 @@ export function WebChrome({
     await clearSession();
     await queryClient.cancelQueries();
     queryClient.clear();
-    navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+    navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
   }
 
   return (
@@ -266,6 +268,15 @@ export function WebChrome({
               </>
             ) : null}
           </View>
+          {demo ? null : (
+            <NotificationsBell
+              nav={{
+                openDetails: ({ type, tmdbId }) => {
+                  navigation.navigate("Details", { type, tmdbId });
+                },
+              }}
+            />
+          )}
           <View>
             <Pressable
               accessibilityRole="button"
@@ -286,6 +297,16 @@ export function WebChrome({
             {menuOpen ? (
               <View style={styles.menu}>
                 {username ? <Text style={styles.menuName}>{username}</Text> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.menuItem}
+                  onPress={() => {
+                    setMenuOpen(false);
+                    navigation.navigate("MyList");
+                  }}
+                >
+                  <Text style={styles.menuText}>My List</Text>
+                </Pressable>
                 {demo ? null : (
                   <Pressable
                     accessibilityRole="button"
@@ -324,9 +345,9 @@ export function WebChrome({
                 <Pressable
                   accessibilityRole="button"
                   style={styles.menuItem}
-                  onPress={() => void signOut()}
+                  onPress={() => void switchProfile()}
                 >
-                  <Text style={[styles.menuText, styles.menuTextDanger]}>Sign out</Text>
+                  <Text style={styles.menuText}>Switch profile</Text>
                 </Pressable>
               </View>
             ) : null}

@@ -25,6 +25,9 @@ export const MediaMetadataSchema = z.object({
   durationSeconds: z.number().nonnegative().optional(),
   /** Episode still (TMDb) when this row is an episode. */
   stillUrl: z.string().optional(),
+  /** ISO date (YYYY-MM-DD) for movie theatrical/digital release when known. */
+  releaseDate: z.string().optional(),
+  /** ISO date for TV first air / episode air when known. */
   airDate: z.string().optional(),
   genres: z.array(z.string()).optional(),
   /** TMDb series status, e.g. "Returning Series". */

@@ -21,12 +21,14 @@ export const linkingConfig = {
     Search: "search",
     Live: "live",
     Downloads: "downloads",
+    MyList: "my-list",
     Requests: "requests",
     Settings: "settings",
     // Parsed manually in getStateFromPath so we can stack Home underneath.
     Details: "media/:type/:tmdbId",
     Player: "play",
     Login: "login",
+    Profiles: "profiles",
   },
 } as const;
 

@@ -1,7 +1,14 @@
-import type { Media, MediaIdentity, PlaybackSource, ProviderHealth } from "@reclinarr/shared";
+import type {
+  Media,
+  MediaIdentity,
+  PlaybackSource,
+  ProviderHealth,
+  WatchProfile,
+} from "@reclinarr/shared";
 import { availableVideoQualities, resolvePreferredAction } from "@reclinarr/shared";
 import type { LibraryProvider, PlaybackProvider, UserContext } from "../types.js";
 import { JELLYFIN_CAPABILITIES } from "../types.js";
+import { createHash } from "node:crypto";
 
 const library: Media[] = [
   {
@@ -119,11 +126,21 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
 
   async logout(): Promise<void> {}
 
-  async authenticate() {
+  async listPublicUsers(): Promise<WatchProfile[]> {
+    return [
+      { id: "mock-demo", name: "Demo", hasPassword: true, kids: false },
+      { id: "mock-alex", name: "Alex", hasPassword: true, kids: false },
+      { id: "mock-kids", name: "Kids", hasPassword: false, kids: true },
+    ];
+  }
+
+  async authenticate(input?: { username?: string }) {
+    const username = (input?.username ?? "Demo").trim() || "Demo";
+    const userId = `mock-${createHash("sha256").update(username.toLowerCase()).digest("hex").slice(0, 12)}`;
     return {
-      userId: "mock-user",
-      username: "Demo",
-      accessToken: "mock-token",
+      userId,
+      username,
+      accessToken: `mock-token-${userId}`,
       serverId: "mock-server",
     };
   }
@@ -165,6 +182,14 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
     const start = opts.startIndex ?? 0;
     const limit = opts.limit ?? 48;
     return { items: items.slice(start, start + limit), total: items.length };
+  }
+
+  async listLibraryTitles(_ctx: UserContext) {
+    return library.flatMap(({ identity: { mediaType, tmdbId } }) => {
+      if (tmdbId == null || mediaType === "other") return [];
+      // Mock episodes carry their series' TMDb id.
+      return [{ mediaType: mediaType === "movie" ? ("movie" as const) : ("tv" as const), tmdbId }];
+    });
   }
 
   async getByJellyfinItemId(_ctx: UserContext, itemId: string): Promise<Media | null> {
@@ -260,6 +285,15 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
           url: "/api/playback/bazarr/subtitle/mock-it",
         },
       ],
+      // Episodes get Skip Intro / Skip Recap markers so mock mode can exercise the chrome.
+      ...(media.identity.mediaType === "episode"
+        ? {
+            skipMarkers: [
+              { kind: "recap" as const, startSeconds: 0, endSeconds: 8 },
+              { kind: "intro" as const, startSeconds: 8, endSeconds: 25 },
+            ],
+          }
+        : {}),
       sourceHeight,
       selectedQuality,
       availableQualities: availableVideoQualities({ sourceHeight, settingsMax }),
@@ -268,6 +302,10 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
 
   async reportProgress(): Promise<void> {
     // no-op
+  }
+
+  async hideFromContinueWatching(): Promise<boolean> {
+    return true;
   }
 
   async refreshLibrary(): Promise<void> {

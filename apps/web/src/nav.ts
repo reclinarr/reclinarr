@@ -21,6 +21,7 @@ export type PlayParams = {
 
 export type RootStackParamList = {
   Boot: undefined;
+  Profiles: undefined;
   Login: undefined;
   Setup: undefined;
   Home: undefined;
@@ -29,6 +30,7 @@ export type RootStackParamList = {
   Search: { q?: string } | undefined;
   Live: undefined;
   Downloads: undefined;
+  MyList: undefined;
   Requests: undefined;
   Details: DetailsParams;
   Player: PlayParams;
