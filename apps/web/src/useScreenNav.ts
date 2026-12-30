@@ -13,6 +13,7 @@ export function useScreenNav(): ScreenNav {
     openMyList: () => navigation.navigate("MyList"),
     goBack: () => navigation.goBack(),
     resetToLogin: () => navigation.reset({ index: 0, routes: [{ name: "Login" }] }),
+    resetToProfiles: () => navigation.reset({ index: 0, routes: [{ name: "Profiles" }] }),
     resetToMain: () => navigation.reset({ index: 0, routes: [{ name: "Home" }] }),
   };
 }

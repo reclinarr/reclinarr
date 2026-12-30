@@ -11,6 +11,7 @@ import type {
   PlaybackSource,
   SubtitleTrack,
   VideoQuality,
+  WatchProfile,
 } from "@reclinarr/shared";
 import {
   POSTHOG_PROJECT_KEY,
@@ -91,6 +92,7 @@ export const TELEMETRY_FEATURES = [
   "skip_recap",
   "next_episode",
   "autoplay_next",
+  "profile_switch",
 ] as const;
 export type TelemetryFeature = (typeof TELEMETRY_FEATURES)[number];
 // Mirrors posthog-js session rotation so web, native and server events agree on session length.
@@ -585,6 +587,10 @@ export class ReclinarrClient {
         });
       }
     }
+  }
+
+  listProfiles() {
+    return this.request<{ profiles: WatchProfile[] }>("/api/auth/profiles");
   }
 
   async login(input: {
@@ -1352,6 +1358,10 @@ export function trackTelemetry(event: string, properties: Record<string, unknown
 
 export function trackFeature(feature: TelemetryFeature): void {
   trackTelemetry("client.feature_used", { feature });
+}
+
+export function listProfiles() {
+  return getClient().listProfiles();
 }
 
 export function login(input: {

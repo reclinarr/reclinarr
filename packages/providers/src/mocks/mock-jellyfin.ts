@@ -1,7 +1,14 @@
-import type { Media, MediaIdentity, PlaybackSource, ProviderHealth } from "@reclinarr/shared";
+import type {
+  Media,
+  MediaIdentity,
+  PlaybackSource,
+  ProviderHealth,
+  WatchProfile,
+} from "@reclinarr/shared";
 import { availableVideoQualities, resolvePreferredAction } from "@reclinarr/shared";
 import type { LibraryProvider, PlaybackProvider, UserContext } from "../types.js";
 import { JELLYFIN_CAPABILITIES } from "../types.js";
+import { createHash } from "node:crypto";
 
 const library: Media[] = [
   {
@@ -119,11 +126,21 @@ export class MockJellyfinProvider implements LibraryProvider, PlaybackProvider {
 
   async logout(): Promise<void> {}
 
-  async authenticate() {
+  async listPublicUsers(): Promise<WatchProfile[]> {
+    return [
+      { id: "mock-demo", name: "Demo", hasPassword: true, kids: false },
+      { id: "mock-alex", name: "Alex", hasPassword: true, kids: false },
+      { id: "mock-kids", name: "Kids", hasPassword: false, kids: true },
+    ];
+  }
+
+  async authenticate(input?: { username?: string }) {
+    const username = (input?.username ?? "Demo").trim() || "Demo";
+    const userId = `mock-${createHash("sha256").update(username.toLowerCase()).digest("hex").slice(0, 12)}`;
     return {
-      userId: "mock-user",
-      username: "Demo",
-      accessToken: "mock-token",
+      userId,
+      username,
+      accessToken: `mock-token-${userId}`,
       serverId: "mock-server",
     };
   }

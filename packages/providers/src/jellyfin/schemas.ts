@@ -7,14 +7,32 @@ export const JellyfinUserSchema = z
   })
   .passthrough();
 
-export const JellyfinUserPolicySchema = z
+export const JellyfinUserPolicyFieldsSchema = z
   .object({
-    Policy: z
-      .object({ IsAdministrator: z.boolean().optional(), IsDisabled: z.boolean().optional() })
-      .passthrough()
-      .optional(),
+    IsAdministrator: z.boolean().optional(),
+    IsDisabled: z.boolean().optional(),
+    MaxParentalRating: z.number().nullable().optional(),
   })
   .passthrough();
+
+export const JellyfinUserPolicySchema = z
+  .object({
+    Policy: JellyfinUserPolicyFieldsSchema.optional(),
+  })
+  .passthrough();
+
+/** `GET /Users/Public` — visible login-screen users. */
+export const JellyfinPublicUserSchema = z
+  .object({
+    Id: z.string(),
+    Name: z.string(),
+    HasPassword: z.boolean().optional(),
+    PrimaryImageTag: z.string().optional().nullable(),
+    Policy: JellyfinUserPolicyFieldsSchema.optional(),
+  })
+  .passthrough();
+
+export const JellyfinPublicUsersSchema = z.array(JellyfinPublicUserSchema);
 
 export const JellyfinAuthResultSchema = z
   .object({

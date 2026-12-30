@@ -12,3 +12,4 @@ export * from "./capabilities.js";
 export * from "./errors.js";
 export * from "./availability-resolver.js";
 export * from "./telemetry.js";
+export * from "./profiles.js";

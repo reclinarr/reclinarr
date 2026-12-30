@@ -26,6 +26,8 @@ export type ScreenNav = {
   /** Dedicated My List management page (web/mobile/TV). */
   openMyList?: () => void;
   resetToLogin?: () => void;
+  /** Who's Watching profile picker (after logout / at boot). */
+  resetToProfiles?: () => void;
   resetToMain?: () => void;
 };
 

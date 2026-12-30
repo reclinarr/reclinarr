@@ -28,6 +28,7 @@ export const linkingConfig = {
     Details: "media/:type/:tmdbId",
     Player: "play",
     Login: "login",
+    Profiles: "profiles",
   },
 } as const;
 

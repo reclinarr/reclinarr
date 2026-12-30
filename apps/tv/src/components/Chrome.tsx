@@ -380,7 +380,7 @@ function TopNav({
     return () => sub.remove();
   }, [menuOpen, setMenuOpen]);
 
-  async function signOut() {
+  async function switchProfile() {
     try {
       await logout();
     } catch {
@@ -389,7 +389,7 @@ function TopNav({
     await clearSession();
     await queryClient.cancelQueries();
     queryClient.clear();
-    navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+    navigation.reset({ index: 0, routes: [{ name: "Profiles" }] });
   }
 
   function closeMenu() {
@@ -595,18 +595,14 @@ function TopNav({
                   focusable={canFocus}
                   onPress={() => {
                     closeMenu();
-                    void signOut();
+                    void switchProfile();
                   }}
                 >
                   {(state) => (
                     <Text
-                      style={[
-                        styles.menuText,
-                        styles.menuTextDanger,
-                        isTvFocused(state) && styles.menuTextFocused,
-                      ]}
+                      style={[styles.menuText, isTvFocused(state) && styles.menuTextFocused]}
                     >
-                      Sign out
+                      Switch profile
                     </Text>
                   )}
                 </Pressable>

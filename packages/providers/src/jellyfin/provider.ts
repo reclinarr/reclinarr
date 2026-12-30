@@ -5,9 +5,11 @@ import type {
   PlaybackSource,
   ProviderHealth,
   VideoQuality,
+  WatchProfile,
 } from "@reclinarr/shared";
 import {
   availableVideoQualities,
+  isKidsParentalRating,
   pickAudioTrackIndex,
   ProviderError,
   resolveSessionQuality,
@@ -30,6 +32,7 @@ import {
   JellyfinItemsResponseSchema,
   JellyfinMediaSegmentsResponseSchema,
   JellyfinPlaybackInfoSchema,
+  JellyfinPublicUsersSchema,
   JellyfinSystemInfoSchema,
   JellyfinUserPolicySchema,
   type JellyfinItem,
@@ -121,6 +124,25 @@ export class JellyfinProvider implements LibraryProvider, PlaybackProvider {
       accessToken: data.AccessToken,
       serverId: data.ServerId,
     };
+  }
+
+  /**
+   * Users shown on Jellyfin's public login screen — mapped to Who's Watching tiles.
+   * Disabled users are omitted.
+   */
+  async listPublicUsers(): Promise<WatchProfile[]> {
+    const { data } = await this.httpFor().request("GET", "/Users/Public", {
+      schema: JellyfinPublicUsersSchema,
+    });
+    return data
+      .filter((user) => user.Policy?.IsDisabled !== true)
+      .map((user) => ({
+        id: user.Id,
+        name: user.Name,
+        hasPassword: Boolean(user.HasPassword),
+        kids: isKidsParentalRating(user.Policy?.MaxParentalRating ?? undefined),
+        ...(user.PrimaryImageTag ? { primaryImageTag: user.PrimaryImageTag } : {}),
+      }));
   }
 
   async isAdministrator(ctx: UserContext): Promise<boolean> {
